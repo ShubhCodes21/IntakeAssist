@@ -106,9 +106,9 @@ Installed Anthropic SDK is 2.14: do not pass a `temperature` parameter.
 - Multilingual (English, Hindi, Hinglish) clinic intake agent for a general
   OPD. Text only. LangGraph + Postgres checkpointer, FastAPI, Streamlit UI,
   Langfuse Cloud tracing, pytest + ruff, uv, Python 3.12.
-- Postgres: `pgvector/pgvector:pg16` via Docker Compose on host port 5433.
-  **ClauseLens (P1) also uses 5433**, so only one can run at a time. Changing
-  the port is a decision: ask.
+- Postgres: `pgvector/pgvector:pg16` via Docker Compose on host port 5434
+  (moved from 5433 on 29 Dec 2026, because ClauseLens (P1) uses 5433; both can
+  now run at once). Changing the port is a decision: ask.
 - Already in the repo: `rules/rules.yaml` v0.3 (12 rules, each with a review
   block), `rules_schema.py` (incl. `ComboSpec`, `probe_questions`),
   `state.py` (`PatientHistory` with age, vaccinations for 50+, no severity

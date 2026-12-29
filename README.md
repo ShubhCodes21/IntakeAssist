@@ -21,7 +21,7 @@ Work in progress (started Nov 2026).
 
 ```bash
 cp .env.example .env              # add your Anthropic key
-docker compose up -d              # Postgres 16 + pgvector on localhost:5433
+docker compose up -d              # Postgres 16 + pgvector on localhost:5434
 uv sync                           # or: pip install -e . pytest ruff
 uv run pytest
 ```

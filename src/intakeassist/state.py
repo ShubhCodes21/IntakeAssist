@@ -33,6 +33,7 @@ class PatientHistory(BaseModel):
     """Structured history filled in by `extract` (Haiku structured output).
 
     Every field is optional because it is filled in gradually over the conversation.
+    For list fields: None = not asked yet; [] = patient explicitly said none.
     Fields confirmed by the reviewing physician (21 Dec 2026). The 1-10 severity
     scale was dropped on her advice: patients tend to inflate it.
     """
@@ -42,16 +43,19 @@ class PatientHistory(BaseModel):
     onset: str | None = Field(None, description="When it started, e.g. '3 days ago'")
     duration: str | None = Field(None, description="How long it lasts / has lasted")
     location: str | None = Field(None, description="Body location of the problem")
-    associated_symptoms: list[str] = Field(default_factory=list)
-    conditions: list[str] = Field(
-        default_factory=list, description="Known conditions, e.g. diabetes"
+    associated_symptoms: list[str] | None = Field(
+        None, description="Other symptoms. None = not asked yet; [] = patient says none"
     )
-    medications: list[str] = Field(
-        default_factory=list, description="Current medicines (generic names after normalisation)"
+    conditions: list[str] | None = Field(
+        None, description="Known conditions, e.g. diabetes. None = not asked yet; [] = none"
     )
-    allergies: list[str] = Field(default_factory=list)
-    no_known_allergies: bool = Field(
-        False, description="Patient explicitly said they have no allergies"
+    medications: list[str] | None = Field(
+        None,
+        description="Current medicines (generic names after normalisation). "
+        "None = not asked yet; [] = none",
+    )
+    allergies: list[str] | None = Field(
+        None, description="None = not asked yet; [] = no known allergies"
     )
     vaccinations: list[str] | None = Field(
         None,
@@ -66,14 +70,21 @@ class PatientHistory(BaseModel):
 # whether and which vaccines they have taken. She said ">50-55"; 50 is used.
 ELDERLY_AGE = 50
 
-# Fields that must be filled before summarising (confirmed by the physician).
+# Two levels (decided by Shubh, 29 Dec 2026, from the physician's field list):
+# REQUIRED fields block summarize; OPTIONAL fields are collected if mentioned and
+# asked only if turns remain. summarize marks uncollected optional fields "not asked".
 REQUIRED_FIELDS: tuple[str, ...] = (
     "age",
     "chief_complaint",
     "onset",
-    "location",
+    "conditions",
     "medications",
     "allergies",
+)
+OPTIONAL_FIELDS: tuple[str, ...] = (
+    "duration",
+    "location",
+    "associated_symptoms",
 )
 
 
@@ -82,6 +93,25 @@ def required_fields(history: PatientHistory) -> tuple[str, ...]:
     if history.age is not None and history.age >= ELDERLY_AGE:
         return (*REQUIRED_FIELDS, "vaccinations")
     return REQUIRED_FIELDS
+
+
+def _is_filled(value: object) -> bool:
+    """None and blank strings are missing. 0 (age) and [] (explicit none) are filled."""
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return bool(value.strip())
+    return True
+
+
+def missing_fields(history: PatientHistory) -> list[str]:
+    """Required fields (incl. vaccinations for 50+) not yet filled. Blocks summarize."""
+    return [f for f in required_fields(history) if not _is_filled(getattr(history, f))]
+
+
+def optional_missing(history: PatientHistory) -> list[str]:
+    """Optional fields not yet filled. Ask only if turns remain."""
+    return [f for f in OPTIONAL_FIELDS if not _is_filled(getattr(history, f))]
 
 
 class RedFlagHit(BaseModel):
