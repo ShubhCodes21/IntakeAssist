@@ -18,6 +18,7 @@ Prompts live in prompts.py.
 
 from __future__ import annotations
 
+import json
 import uuid
 from functools import lru_cache
 from pathlib import Path
@@ -29,7 +30,7 @@ from langchain_core.runnables import RunnableConfig
 from intakeassist import prompts, rule_engine, store
 from intakeassist.config import get_settings
 from intakeassist.language import classify_language
-from intakeassist.llm import get_llm, tool_input
+from intakeassist.llm import get_llm, response_text, tool_input, tool_uses
 from intakeassist.rules_schema import RuleSet, load_rules
 from intakeassist.state import (
     IntakeState,
@@ -37,8 +38,15 @@ from intakeassist.state import (
     PatientHistory,
     Status,
     missing_fields,
+    optional_missing,
 )
-from intakeassist.tools import UNKNOWN, normalize_medication
+from intakeassist.tools import (
+    GET_PAST_VISITS_TOOL,
+    NORMALIZE_MEDICATION_TOOL,
+    UNKNOWN,
+    call_tool,
+    normalize_medication,
+)
 
 LIST_FIELDS = ("associated_symptoms", "conditions", "medications", "allergies", "vaccinations")
 TEXT_FIELDS = ("chief_complaint", "onset", "duration", "location")
@@ -244,15 +252,117 @@ def urgent_exit(state: IntakeState) -> dict:
     return {"messages": [_new_ai_message(text.strip())], "status": Status.URGENT}
 
 
-def ask_followup(state: IntakeState) -> dict:
-    """Ask ONE question (Haiku) for the most important missing field, in the patient's language.
+# Order in which missing required fields are asked. conditions, medications and
+# allergies are asked together in one question.
+ASK_ORDER = ("chief_complaint", "onset", "age", "conditions", "medications", "allergies",
+             "vaccinations")  # fmt: skip
+GROUPED = ("conditions", "medications", "allergies")
+MAX_TOOL_ROUNDS = 3
 
-    Tools available to the model: normalize_medication (brand -> generic table) and
-    get_past_visits (synthetic Postgres). Never diagnose, never suggest medicines or doses.
-    Writes: `messages` (draft AIMessage, checked by output_guard before the patient sees it).
+
+def next_probe(state: IntakeState) -> tuple[str, str] | None:
+    """(key, question) of the next unasked probe question of a partial hit, if any."""
+    asked = set(state.get("asked_probes", []))
+    rules = {r.id: r for r in get_ruleset().rules}
+    lang = _language(state)
+    for hit in state.get("flags", []):
+        rule = rules.get(hit.rule_id)
+        if not hit.partial or rule is None or rule.probe_questions is None:
+            continue
+        questions = getattr(rule.probe_questions, lang, rule.probe_questions.en)
+        for i, question in enumerate(questions):
+            key = f"{rule.id}:{i}"
+            if key not in asked:
+                return key, question
+    return None
+
+
+def topics_to_ask(state: IntakeState) -> list[str]:
+    """Field names to ask about next (see ASK_ORDER / GROUPED)."""
+    history = state.get("patient_history") or PatientHistory()
+    missing = missing_fields(history)
+    if missing:
+        ordered = [f for f in ASK_ORDER if f in missing]
+        if ordered[0] in GROUPED:
+            return [f for f in ordered if f in GROUPED]
+        return [ordered[0]]
+    optional = optional_missing(history)
+    if optional and state.get("turn_count", 0) < get_settings().max_turns:
+        return optional
+    return ["anything_else"]
+
+
+def ask_followup(state: IntakeState) -> dict:
+    """Ask the next question, in the patient's language.
+
+    1. A partial red-flag hit with probe questions: send the next unasked probe
+       question verbatim (physician-approved text, no LLM).
+    2. Otherwise Haiku writes ONE short message asking about topics_to_ask(); it may
+       call normalize_medication and (if the patient id is known) get_past_visits.
+    Never advice or diagnosis; output_guard checks the message next.
+    Writes: `messages` (AIMessage with an id), maybe `asked_probes`.
     """
-    # TODO
-    return {}
+    probe = next_probe(state)
+    if probe is not None:
+        key, question = probe
+        return {
+            "messages": [_new_ai_message(question)],
+            "asked_probes": [*state.get("asked_probes", []), key],
+        }
+
+    patient_id = state.get("patient_id")
+    tools = [NORMALIZE_MEDICATION_TOOL] + ([GET_PAST_VISITS_TOOL] if patient_id else [])
+    topics = "\n".join(f"- {prompts.FIELD_TOPICS[f]}" for f in topics_to_ask(state))
+    user = prompts.ASK_FOLLOWUP_USER.format(
+        transcript=_transcript(state.get("messages", [])),
+        topics=topics,
+        patient_line=f"\n\nPatient id: {patient_id}" if patient_id else "",
+    )
+    system = prompts.ASK_FOLLOWUP_SYSTEM.format(
+        language_name=prompts.LANGUAGE_NAMES.get(_language(state), "English")
+    )
+    messages: list[dict[str, Any]] = [{"role": "user", "content": user}]
+    settings = get_settings()
+
+    for round_no in range(MAX_TOOL_ROUNDS + 1):
+        last_round = round_no == MAX_TOOL_ROUNDS
+        response = get_llm().create(
+            model=settings.haiku_model,
+            max_tokens=300,
+            system=system,
+            messages=messages,
+            tools=tools,
+            tool_choice={"type": "none"} if last_round else {"type": "auto"},
+        )
+        calls = tool_uses(response)
+        if not calls or last_round:
+            break
+        messages.append({"role": "assistant", "content": response["content"]})
+        messages.append(
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": c["id"],
+                        "content": _run_tool(c["name"], c.get("input") or {}),
+                    }
+                    for c in calls
+                ],
+            }
+        )
+
+    text = response_text(response)
+    if not text:
+        raise RuntimeError("ask_followup: the model returned no question")
+    return {"messages": [_new_ai_message(text)]}
+
+
+def _run_tool(name: str, args: dict[str, Any]) -> str:
+    try:
+        return call_tool(name, args)
+    except Exception as exc:  # a failing tool must not end the chat
+        return json.dumps({"error": f"{type(exc).__name__}"})
 
 
 def output_guard(state: IntakeState) -> dict:
