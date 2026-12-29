@@ -207,7 +207,7 @@ def extract(state: IntakeState) -> dict:
     }
 
 
-def red_flag_check(state: IntakeState, config: RunnableConfig | None = None) -> dict:
+def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
     """Run rule_engine.match_rules over all patient text + the extracted history.
 
     Pure Python, no LLM. `flags` = this turn's hits (full and partial). On a full hit:
