@@ -1,0 +1,39 @@
+# Docker Compose runs one or more containers from a single file.
+# Start everything:   docker compose up -d       (-d = run in the background)
+# See logs:           docker compose logs -f db
+# Stop:               docker compose down        (add -v to also delete the data volume)
+#
+# For now there is a single service: Postgres 16 with the pgvector extension.
+# It stores (1) the LangGraph checkpoints (conversation state, so a chat can
+# resume after an interrupt or a restart), (2) synthetic past visits for the
+# get_past_visits tool, and (3) the audit log of red-flag hits.
+# The app itself runs on your machine for now; we containerise it on day 5.
+
+services:
+  db:
+    # An "image" is a ready-made filesystem + program. This one is the official
+    # Postgres 16 build with pgvector preinstalled.
+    image: pgvector/pgvector:pg16
+    container_name: intakeassist-db
+    environment:
+      # Read by the Postgres image on first start to create the user and database.
+      POSTGRES_USER: ${POSTGRES_USER:-intake}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-intake_dev_only}
+      POSTGRES_DB: ${POSTGRES_DB:-intakeassist}
+    ports:
+      # host:container. 5433 on your laptop, so it won't clash with P1's DB on 5432.
+      - "5433:5432"
+    volumes:
+      # A named volume keeps the data when the container is recreated.
+      - pgdata:/var/lib/postgresql/data
+      # Any .sql file here runs once, the first time the volume is created.
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Compose marks the container "healthy" once Postgres accepts connections.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-intake} -d ${POSTGRES_DB:-intakeassist}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
