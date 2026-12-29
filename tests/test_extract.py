@@ -50,14 +50,26 @@ def test_invalid_age_is_ignored():
     assert merge_history(None, {"age": 0}).age == 0
 
 
-def test_medications_normalised_to_generic_unknown_kept():
-    h = merge_history(None, {"medications": ["Dolo 650", "Glycomet", "sugar ki goli"]})
-    assert h.medications == ["paracetamol", "metformin", "sugar ki goli"]
+def test_medications_stored_as_generic_with_brand_unknown_kept():
+    h = merge_history(
+        None, {"medications": ["Dolo 650", "Glycomet", "paracetamol", "sugar ki goli"]}
+    )
+    assert h.medications == ["paracetamol (Dolo 650)", "metformin (Glycomet)", "sugar ki goli"]
+
+
+def test_generic_said_as_itself_stays_plain():
+    h = merge_history(None, {"medications": ["Metformin"]})
+    assert h.medications == ["Metformin"]
 
 
 def test_same_medicine_by_brand_and_generic_once():
     h = merge_history(PatientHistory(medications=["paracetamol"]), {"medications": ["Crocin"]})
     assert h.medications == ["paracetamol"]
+    h = merge_history(
+        PatientHistory(medications=["paracetamol (Dolo 650)"]),
+        {"medications": ["Dolo", "dolo 650"]},
+    )
+    assert h.medications == ["paracetamol (Dolo 650)"]
 
 
 def test_non_list_value_for_list_field_ignored():

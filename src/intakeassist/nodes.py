@@ -136,23 +136,34 @@ def _clean_list(values: Any) -> list[str] | None:
     return [str(v).strip() for v in values if str(v).strip()]
 
 
-def _union(old: list[str], new: list[str]) -> list[str]:
+def _union(old: list[str], new: list[str], key=str.casefold) -> list[str]:
     out = list(old)
-    seen = {v.casefold() for v in out}
+    seen = {key(v) for v in out}
     for v in new:
-        if v.casefold() not in seen:
+        if key(v) not in seen:
             out.append(v)
-            seen.add(v.casefold())
+            seen.add(key(v))
     return out
 
 
 def _normalise_medications(names: list[str]) -> list[str]:
-    """Known brand/generic -> generic name; unknown names are kept as said."""
+    """Known name -> "generic (name as the patient said it)", e.g. "paracetamol (Dolo 650)".
+
+    A generic said as itself stays plain ("paracetamol"); unknown names are kept as said.
+    """
     out = []
     for name in names:
         generic = normalize_medication(name)
-        out.append(name if generic == UNKNOWN else generic)
+        if generic == UNKNOWN or generic.casefold() == name.casefold():
+            out.append(name)
+        else:
+            out.append(f"{generic} ({name})")
     return out
+
+
+def _medication_key(entry: str) -> str:
+    """Dedupe medicines by generic: "paracetamol (Crocin)" and "paracetamol" are one."""
+    return entry.split(" (", 1)[0].casefold()
 
 
 def merge_history(old: PatientHistory | None, new: dict[str, Any]) -> PatientHistory:
@@ -181,10 +192,12 @@ def merge_history(old: PatientHistory | None, new: dict[str, Any]) -> PatientHis
         values = _clean_list(new.get(field))
         if values is None:
             continue
+        key = str.casefold
         if field == "medications":
             values = _normalise_medications(values)
+            key = _medication_key
         if values:
-            data[field] = _union(data[field] or [], values)
+            data[field] = _union(data[field] or [], values, key)
         elif data[field] is None:
             data[field] = []  # explicit "none"
 
@@ -194,8 +207,8 @@ def merge_history(old: PatientHistory | None, new: dict[str, Any]) -> PatientHis
 def extract(state: IntakeState) -> dict:
     """Update PatientHistory from the whole conversation (Haiku, forced tool call).
 
-    Merge rules in merge_history(). Medicines are normalised to generic names where
-    the table knows them. Recomputes `missing_fields`; increments `turn_count`.
+    Merge rules in merge_history(). Medicines the table knows are stored as
+    "generic (brand as said)". Recomputes `missing_fields`; increments `turn_count`.
     Writes: `patient_history`, `missing_fields`, `turn_count`.
     """
     settings = get_settings()

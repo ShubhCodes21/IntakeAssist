@@ -86,7 +86,9 @@ mistakes immediately.
 - Synthetic patients only. Never use or generate realistic data about real
   people.
 - The bot never diagnoses, suggests medicines or gives doses. Every
-  patient-facing message goes through `output_guard`.
+  patient-facing message written by the LLM goes through `output_guard`;
+  approved fixed texts (rules.yaml messages, probe questions, fallback) are
+  exempt.
 - No invented numbers. Metrics come only from eval scripts that actually ran.
   Reviewer wording: "rules reviewed by a practising physician". Never
   "clinically validated".
