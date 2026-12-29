@@ -1,8 +1,7 @@
-"""Graph nodes (stubs).
+"""Graph nodes.
 
-Each node takes the current IntakeState and returns a dict containing only the
-fields it changed. Bodies are TODO; the signatures, inputs/outputs and the
-safety constraints in each docstring are the spec.
+Each node takes the current IntakeState (and, where it needs the thread id, the
+run config) and returns a dict containing only the fields it changed.
 
 Flow (from the build plan):
     detect_language -> extract -> red_flag_check
@@ -12,14 +11,30 @@ Flow (from the build plan):
                  -> [interrupt: wait for patient] -> detect_language ...
               -> otherwise -> summarize -> doctor_review [interrupt] -> END
 The edges and the `route` decision are written by hand in graph.py.
+
+LLM calls go through llm.get_llm() (cached on disk; replaced by a fake in tests).
+Prompts live in prompts.py.
 """
 
 from __future__ import annotations
 
-from langchain_core.messages import HumanMessage
+from typing import Any
 
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
+
+from intakeassist import prompts
+from intakeassist.config import get_settings
 from intakeassist.language import classify_language
-from intakeassist.state import IntakeState
+from intakeassist.llm import get_llm, tool_input
+from intakeassist.state import (
+    IntakeState,
+    PatientHistory,
+    missing_fields,
+)
+from intakeassist.tools import UNKNOWN, normalize_medication
+
+LIST_FIELDS = ("associated_symptoms", "conditions", "medications", "allergies", "vaccinations")
+TEXT_FIELDS = ("chief_complaint", "onset", "duration", "location")
 
 
 def _latest_patient_text(state: IntakeState) -> str | None:
@@ -27,6 +42,16 @@ def _latest_patient_text(state: IntakeState) -> str | None:
         if isinstance(msg, HumanMessage):
             return msg.text  # str content, or the text blocks joined
     return None
+
+
+def _transcript(messages: list[AnyMessage]) -> str:
+    lines = []
+    for msg in messages:
+        if isinstance(msg, HumanMessage):
+            lines.append(f"Patient: {msg.text}")
+        elif isinstance(msg, AIMessage) and msg.text:
+            lines.append(f"Assistant: {msg.text}")
+    return "\n".join(lines)
 
 
 def detect_language(state: IntakeState) -> dict:
@@ -42,16 +67,115 @@ def detect_language(state: IntakeState) -> dict:
     return {"language": classify_language(text, state.get("language"))}
 
 
-def extract(state: IntakeState) -> dict:
-    """Update PatientHistory from the conversation using Haiku structured output.
+EXTRACT_TOOL: dict[str, Any] = {
+    "name": "record_patient_history",
+    "description": "Record the patient's intake history. Omit fields not mentioned yet.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "age": {"type": "integer", "minimum": 0, "maximum": 120},
+            "chief_complaint": {"type": "string"},
+            "onset": {"type": "string"},
+            "duration": {"type": "string"},
+            "location": {"type": "string"},
+            **{f: {"type": "array", "items": {"type": "string"}} for f in LIST_FIELDS},
+        },
+    },
+}
 
-    Merge with the existing history; never drop fields already captured. Recompute
-    `missing_fields` with state.required_fields(history) (adds vaccinations
-    for age 50+). Increments `turn_count`.
+
+def _clean_list(values: Any) -> list[str] | None:
+    """A list of non-blank strings, or None if `values` isn't a list."""
+    if not isinstance(values, list):
+        return None
+    return [str(v).strip() for v in values if str(v).strip()]
+
+
+def _union(old: list[str], new: list[str]) -> list[str]:
+    out = list(old)
+    seen = {v.casefold() for v in out}
+    for v in new:
+        if v.casefold() not in seen:
+            out.append(v)
+            seen.add(v.casefold())
+    return out
+
+
+def _normalise_medications(names: list[str]) -> list[str]:
+    """Known brand/generic -> generic name; unknown names are kept as said."""
+    out = []
+    for name in names:
+        generic = normalize_medication(name)
+        out.append(name if generic == UNKNOWN else generic)
+    return out
+
+
+def merge_history(old: PatientHistory | None, new: dict[str, Any]) -> PatientHistory:
+    """Merge extracted fields into the history.
+
+    Never overwrite a filled field with an empty one. Text and age: a new non-blank
+    value replaces the old one (the patient may correct themselves). Lists: union;
+    [] ("none") only fills a field that wasn't asked yet.
+    """
+    data = (old or PatientHistory()).model_dump()
+
+    age = new.get("age")
+    try:
+        age = int(age) if age is not None and not isinstance(age, bool) else None
+    except (TypeError, ValueError):
+        age = None
+    if age is not None and 0 <= age <= 120:
+        data["age"] = age
+
+    for field in TEXT_FIELDS:
+        value = new.get(field)
+        if isinstance(value, str) and value.strip():
+            data[field] = value.strip()
+
+    for field in LIST_FIELDS:
+        values = _clean_list(new.get(field))
+        if values is None:
+            continue
+        if field == "medications":
+            values = _normalise_medications(values)
+        if values:
+            data[field] = _union(data[field] or [], values)
+        elif data[field] is None:
+            data[field] = []  # explicit "none"
+
+    return PatientHistory(**data)
+
+
+def extract(state: IntakeState) -> dict:
+    """Update PatientHistory from the whole conversation (Haiku, forced tool call).
+
+    Merge rules in merge_history(). Medicines are normalised to generic names where
+    the table knows them. Recomputes `missing_fields`; increments `turn_count`.
     Writes: `patient_history`, `missing_fields`, `turn_count`.
     """
-    # TODO
-    return {}
+    settings = get_settings()
+    response = get_llm().create(
+        model=settings.haiku_model,
+        max_tokens=1024,
+        system=prompts.EXTRACT_SYSTEM,
+        messages=[
+            {
+                "role": "user",
+                "content": prompts.EXTRACT_USER.format(
+                    transcript=_transcript(state.get("messages", []))
+                ),
+            }
+        ],
+        tools=[EXTRACT_TOOL],
+        tool_choice={"type": "tool", "name": EXTRACT_TOOL["name"]},
+    )
+    fields = tool_input(response, EXTRACT_TOOL["name"]) or {}
+    history = merge_history(state.get("patient_history"), fields)
+    return {
+        "patient_history": history,
+        "missing_fields": missing_fields(history),
+        "turn_count": state.get("turn_count", 0) + 1,
+    }
 
 
 def red_flag_check(state: IntakeState) -> dict:

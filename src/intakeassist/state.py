@@ -127,10 +127,12 @@ class RedFlagHit(BaseModel):
 
 class IntakeState(TypedDict, total=False):
     messages: Annotated[list[AnyMessage], add_messages]
+    patient_id: str | None  # synthetic id (SYN-...), set at session start; may be unknown
     language: Language
     patient_history: PatientHistory
     missing_fields: list[str]
     flags: list[RedFlagHit]
+    asked_probes: list[str]  # "<rule_id>:<index>" of probe questions already sent
     turn_count: int
     status: Status
 
