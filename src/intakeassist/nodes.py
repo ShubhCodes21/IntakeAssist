@@ -18,6 +18,7 @@ Prompts live in prompts.py.
 
 from __future__ import annotations
 
+import difflib
 import json
 import logging
 import uuid
@@ -27,6 +28,7 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
+from langgraph.types import interrupt
 
 from intakeassist import prompts, rule_engine, store
 from intakeassist.config import get_settings
@@ -521,11 +523,28 @@ def summarize(state: IntakeState, config: RunnableConfig) -> dict:
     return {"draft_summary": draft, "status": Status.AWAITING_DOCTOR}
 
 
-def doctor_review(state: IntakeState) -> dict:
-    """Human-in-the-loop: `interrupt()` with the draft; resume with the doctor's edited text.
+def doctor_review(state: IntakeState, config: RunnableConfig) -> dict:
+    """Human-in-the-loop: interrupt() with the draft; the resume value is the final text.
 
-    Store final text + diff in doctor_reviews. Writes: `final_summary`, `summary_diff`,
-    `status`=COMPLETED.
+    Resume with the doctor's text (a str, or {"final_summary": str}); an empty value
+    means "approved as drafted". Stores final text + a unified diff in doctor_reviews
+    and marks the queue row completed. (The node re-runs from the top on resume, so
+    nothing is written before the interrupt.)
+    Writes: `final_summary`, `summary_diff`, `status`=COMPLETED.
     """
-    # TODO: from langgraph.types import interrupt; edited = interrupt({...})
-    return {}
+    draft = state.get("draft_summary") or ""
+    resumed = interrupt({"type": "doctor_review", "draft_summary": draft})
+    final = resumed.get("final_summary", "") if isinstance(resumed, dict) else resumed
+    final = str(final or "").strip() or draft
+    diff = "".join(
+        difflib.unified_diff(
+            draft.splitlines(keepends=True),
+            final.splitlines(keepends=True),
+            fromfile="draft",
+            tofile="final",
+        )
+    )
+    thread_id = _thread_id(config)
+    store.save_doctor_review(thread_id, draft, final, diff)
+    store.upsert_queue(thread_id, state.get("patient_id"), Status.COMPLETED.value)
+    return {"final_summary": final, "summary_diff": diff, "status": Status.COMPLETED}
