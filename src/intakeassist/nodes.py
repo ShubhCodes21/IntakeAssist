@@ -35,12 +35,15 @@ from intakeassist.language import classify_language
 from intakeassist.llm import get_llm, response_text, tool_input, tool_uses
 from intakeassist.rules_schema import RuleSet, load_rules
 from intakeassist.state import (
+    OPTIONAL_FIELDS,
     IntakeState,
     Language,
     PatientHistory,
+    RedFlagHit,
     Status,
     missing_fields,
     optional_missing,
+    required_fields,
 )
 from intakeassist.tools import (
     GET_PAST_VISITS_TOOL,
@@ -421,14 +424,101 @@ def output_guard(state: IntakeState) -> dict:
     return {"messages": [AIMessage(fallback, id=last.id)]}
 
 
-def summarize(state: IntakeState) -> dict:
-    """Sonnet writes a structured English history + a 5-line readable note for the doctor.
+FIELD_LABELS = {
+    "age": "Age",
+    "chief_complaint": "Chief complaint",
+    "onset": "Onset",
+    "duration": "Duration",
+    "location": "Location",
+    "associated_symptoms": "Other symptoms",
+    "conditions": "Known conditions",
+    "medications": "Current medicines",
+    "allergies": "Allergies",
+    "vaccinations": "Vaccinations",
+}
 
-    Only facts from PatientHistory/conversation; no diagnosis. Writes: `draft_summary`,
-    `status`=AWAITING_DOCTOR.
+
+def _field_value(history: PatientHistory, field: str) -> str:
+    value = getattr(history, field)
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return "not asked" if field in OPTIONAL_FIELDS else "not collected"
+    if isinstance(value, list):
+        return ", ".join(value) if value else "none reported"
+    return str(value)
+
+
+def field_table(history: PatientHistory) -> str:
+    """Markdown table of the history. Missing required -> "not collected"; optional
+    never collected -> "not asked"; vaccinations shown only when required (50+)."""
+    shown = [f for f in FIELD_LABELS if f != "vaccinations" or f in required_fields(history)]
+    rows = [f"| {FIELD_LABELS[f]} | {_field_value(history, f).replace('|', '/')} |" for f in shown]
+    return "\n".join(["| Field | Value |", "|---|---|", *rows])
+
+
+def flags_text(flags: list[RedFlagHit], asked_probes: list[str]) -> str:
+    if not flags:
+        return "- none"
+    lines = []
+    for h in flags:
+        if h.partial:
+            asked = sum(k.startswith(f"{h.rule_id}:") for k in asked_probes)
+            lines.append(
+                f'- {h.rule_id} ({h.rule_name}): PARTIAL match on "{h.matched_phrase}" '
+                f"(turn {h.turn}); probe questions asked: {asked}"
+            )
+        else:
+            lines.append(
+                f'- {h.rule_id} ({h.rule_name}): FULL match on "{h.matched_phrase}" (turn {h.turn})'
+            )
+    return "\n".join(lines)
+
+
+def summarize(state: IntakeState, config: RunnableConfig) -> dict:
+    """Draft summary for the doctor, in English.
+
+    The field table and the red-flag list are built in Python from the state (exact,
+    no LLM). Sonnet writes only the 5-line readable note: facts only, no diagnosis.
+    Also marks the case awaiting_doctor in intake_queue.
+    Writes: `draft_summary`, `status`=AWAITING_DOCTOR.
     """
-    # TODO
-    return {}
+    history = state.get("patient_history") or PatientHistory()
+    flags = flags_text(state.get("flags", []), state.get("asked_probes", []))
+    response = get_llm().create(
+        model=get_settings().sonnet_model,
+        max_tokens=600,
+        system=prompts.SUMMARY_SYSTEM,
+        messages=[
+            {
+                "role": "user",
+                "content": prompts.SUMMARY_USER.format(
+                    history=history.model_dump_json(indent=2),
+                    flags=flags,
+                    transcript=_transcript(state.get("messages", [])),
+                ),
+            }
+        ],
+    )
+    note = "\n".join(line.strip() for line in response_text(response).splitlines() if line.strip())
+    header = (
+        f"Patient: {state.get('patient_id') or 'unknown'} | "
+        f"Language: {_language(state)} | Turns: {state.get('turn_count', 0)}"
+    )
+    draft = "\n".join(
+        [
+            "Intake summary (draft for doctor review)",
+            header,
+            "",
+            field_table(history),
+            "",
+            "Red flags:",
+            flags,
+            "",
+            "Note:",
+            note or "(no note generated)",
+        ]
+    )
+    store.upsert_queue(_thread_id(config), state.get("patient_id"), Status.AWAITING_DOCTOR.value)
+    return {"draft_summary": draft, "status": Status.AWAITING_DOCTOR}
 
 
 def doctor_review(state: IntakeState) -> dict:
