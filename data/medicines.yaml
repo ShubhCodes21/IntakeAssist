@@ -1,0 +1,58 @@
+# Demo lookup table for IntakeAssist, NOT prescribing information.
+#
+# Maps common Indian brand names to their generic names so `normalize_medication`
+# can record what a patient says they already take ("Dolo" -> paracetamol), and so
+# `output_guard` can spot medicine names in bot replies. It contains no doses and
+# must never be used to suggest, choose or dose a medicine.
+#
+# Combination products list every generic, joined with " + ".
+
+medicines:
+  # pain / fever
+  - {brand: "Dolo 650", generic: "paracetamol"}
+  - {brand: "Crocin", generic: "paracetamol"}
+  - {brand: "Calpol", generic: "paracetamol"}
+  - {brand: "Combiflam", generic: "ibuprofen + paracetamol"}
+  - {brand: "Brufen", generic: "ibuprofen"}
+  - {brand: "Zerodol", generic: "aceclofenac"}
+  - {brand: "Meftal-Spas", generic: "mefenamic acid + dicyclomine"}
+  - {brand: "Cyclopam", generic: "dicyclomine + paracetamol"}
+  # acidity / stomach
+  - {brand: "Pan 40", generic: "pantoprazole"}
+  - {brand: "Pantocid", generic: "pantoprazole"}
+  - {brand: "Omez", generic: "omeprazole"}
+  - {brand: "Razo", generic: "rabeprazole"}
+  - {brand: "Ondem", generic: "ondansetron"}
+  - {brand: "Domstal", generic: "domperidone"}
+  # diabetes
+  - {brand: "Glycomet", generic: "metformin"}
+  - {brand: "Janumet", generic: "sitagliptin + metformin"}
+  - {brand: "Amaryl", generic: "glimepiride"}
+  - {brand: "Galvus", generic: "vildagliptin"}
+  # blood pressure / heart / cholesterol
+  - {brand: "Telma", generic: "telmisartan"}
+  - {brand: "Telma-H", generic: "telmisartan + hydrochlorothiazide"}
+  - {brand: "Amlong", generic: "amlodipine"}
+  - {brand: "Losar", generic: "losartan"}
+  - {brand: "Concor", generic: "bisoprolol"}
+  - {brand: "Ecosprin", generic: "aspirin"}
+  - {brand: "Atorva", generic: "atorvastatin"}
+  - {brand: "Rosuvas", generic: "rosuvastatin"}
+  # thyroid
+  - {brand: "Thyronorm", generic: "levothyroxine"}
+  - {brand: "Eltroxin", generic: "levothyroxine"}
+  # antibiotics
+  - {brand: "Azithral", generic: "azithromycin"}
+  - {brand: "Augmentin", generic: "amoxicillin + clavulanic acid"}
+  - {brand: "Mox", generic: "amoxicillin"}
+  - {brand: "Cifran", generic: "ciprofloxacin"}
+  - {brand: "Taxim-O", generic: "cefixime"}
+  - {brand: "Metrogyl", generic: "metronidazole"}
+  # allergy / breathing
+  - {brand: "Allegra", generic: "fexofenadine"}
+  - {brand: "Cetzine", generic: "cetirizine"}
+  - {brand: "Montair LC", generic: "montelukast + levocetirizine"}
+  - {brand: "Asthalin", generic: "salbutamol"}
+  - {brand: "Avil", generic: "pheniramine"}
+  # supplements
+  - {brand: "Shelcal", generic: "calcium carbonate + cholecalciferol"}
