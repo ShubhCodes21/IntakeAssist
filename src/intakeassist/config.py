@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     haiku_model: str = "claude-haiku-5-5"
     sonnet_model: str = "claude-sonnet-5-5"
 
-    database_url: str = "postgresql://intake:intake_dev_only@localhost:5433/intakeassist"
+    database_url: str = "postgresql://intake:intake_dev_only@localhost:5434/intakeassist"
 
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""

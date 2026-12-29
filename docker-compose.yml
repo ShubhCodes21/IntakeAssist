@@ -21,8 +21,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-intake_dev_only}
       POSTGRES_DB: ${POSTGRES_DB:-intakeassist}
     ports:
-      # host:container. 5433 on your laptop, so it won't clash with P1's DB on 5432.
-      - "5433:5432"
+      # host:container. 5434 on your laptop, so it won't clash with P1 (ClauseLens) on 5433.
+      - "5434:5432"
     volumes:
       # A named volume keeps the data when the container is recreated.
       - pgdata:/var/lib/postgresql/data
