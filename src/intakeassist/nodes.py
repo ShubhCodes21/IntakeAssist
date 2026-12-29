@@ -16,17 +16,30 @@ The edges and the `route` decision are written by hand in graph.py.
 
 from __future__ import annotations
 
+from langchain_core.messages import HumanMessage
+
+from intakeassist.language import classify_language
 from intakeassist.state import IntakeState
 
 
-def detect_language(state: IntakeState) -> dict:
-    """Classify the latest patient message as en / hi / hinglish.
+def _latest_patient_text(state: IntakeState) -> str | None:
+    for msg in reversed(state.get("messages", [])):
+        if isinstance(msg, HumanMessage):
+            return msg.text  # str content, or the text blocks joined
+    return None
 
-    Cheap heuristic first (Devanagari code points -> hi; a romanised Hindi word list -> hinglish),
-    Haiku only if unsure. Writes: `language`.
+
+def detect_language(state: IntakeState) -> dict:
+    """Classify the latest patient message as en / hi / hinglish. No LLM.
+
+    Heuristic in language.py: Devanagari share > 30% -> hi; >= 2 romanised-Hindi
+    words -> hinglish; else en, except that a very short message keeps the
+    previous language. Writes: `language`.
     """
-    # TODO
-    return {}
+    text = _latest_patient_text(state)
+    if text is None:
+        return {}
+    return {"language": classify_language(text, state.get("language"))}
 
 
 def extract(state: IntakeState) -> dict:
