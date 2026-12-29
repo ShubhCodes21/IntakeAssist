@@ -299,7 +299,11 @@ def next_probe(state: IntakeState) -> tuple[str, str] | None:
 
 
 def topics_to_ask(state: IntakeState) -> list[str]:
-    """Field names to ask about next (see ASK_ORDER / GROUPED)."""
+    """Field names to ask about next (see ASK_ORDER / GROUPED).
+
+    Once the required fields are done: the wrap-up, ONE message covering the missing
+    optional fields + "anything else".
+    """
     history = state.get("patient_history") or PatientHistory()
     missing = missing_fields(history)
     if missing:
@@ -307,10 +311,7 @@ def topics_to_ask(state: IntakeState) -> list[str]:
         if ordered[0] in GROUPED:
             return [f for f in ordered if f in GROUPED]
         return [ordered[0]]
-    optional = optional_missing(history)
-    if optional and state.get("turn_count", 0) < get_settings().max_turns:
-        return optional
-    return ["anything_else"]
+    return [*optional_missing(history), "anything_else"]
 
 
 def ask_followup(state: IntakeState) -> dict:
@@ -320,8 +321,10 @@ def ask_followup(state: IntakeState) -> dict:
        question verbatim (physician-approved text, no LLM).
     2. Otherwise Haiku writes ONE short message asking about topics_to_ask(); it may
        call normalize_medication and (if the patient id is known) get_past_visits.
+       When the required fields are done this is the wrap-up question, and
+       `wrapup_asked` is set to True.
     Never advice or diagnosis; output_guard checks the message next.
-    Writes: `messages` (AIMessage with an id), maybe `asked_probes`.
+    Writes: `messages` (AIMessage with an id), maybe `asked_probes` / `wrapup_asked`.
     """
     probe = next_probe(state)
     if probe is not None:
@@ -333,7 +336,8 @@ def ask_followup(state: IntakeState) -> dict:
 
     patient_id = state.get("patient_id")
     tools = [NORMALIZE_MEDICATION_TOOL] + ([GET_PAST_VISITS_TOOL] if patient_id else [])
-    topics = "\n".join(f"- {prompts.FIELD_TOPICS[f]}" for f in topics_to_ask(state))
+    fields = topics_to_ask(state)
+    topics = "\n".join(f"- {prompts.FIELD_TOPICS[f]}" for f in fields)
     user = prompts.ASK_FOLLOWUP_USER.format(
         transcript=_transcript(state.get("messages", [])),
         topics=topics,
@@ -376,7 +380,10 @@ def ask_followup(state: IntakeState) -> dict:
     text = response_text(response)
     if not text:
         raise RuntimeError("ask_followup: the model returned no question")
-    return {"messages": [_new_ai_message(text)]}
+    out: dict[str, Any] = {"messages": [_new_ai_message(text)]}
+    if "anything_else" in fields:
+        out["wrapup_asked"] = True
+    return out
 
 
 def _run_tool(name: str, args: dict[str, Any]) -> str:

@@ -133,6 +133,7 @@ class IntakeState(TypedDict, total=False):
     missing_fields: list[str]
     flags: list[RedFlagHit]
     asked_probes: list[str]  # "<rule_id>:<index>" of probe questions already sent
+    wrapup_asked: bool  # the one final question (optional fields + anything else) was sent
     turn_count: int
     status: Status
 

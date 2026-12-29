@@ -13,14 +13,27 @@ match_rules(text, history, ruleset, turn) -> list[RedFlagHit]
 - A rule fires if any phrase from any `match.any` set appears, OR every group of some
   `match.combos` combo has at least one phrase that appears.
 - Return one RedFlagHit per rule that fired (not per phrase), with the first phrase
-  that matched. An empty list means no red flag.
-- NEW in rules v0.2: if a rule has `probe_questions` and some (not all) groups of one
-  of its combos match, return a RedFlagHit with partial=True. Partial hits must NOT
-  trigger urgent_exit; they make ask_followup ask the probe questions next.
-- NEW in rules v0.3: a combo may be a ComboSpec object with `min_groups` (fire when
-  at least that many groups match) and `when` (age_lt / age_gte, checked against
-  history.age; unknown age -> skip that combo). RF06 uses it: under-12s need any 2
-  of fever / headache / stiff neck. Adults still need all 3.
+  that matched. A full hit wins over a partial one for the same rule. An empty list
+  means no red flag.
+- Partial hit (partial=True): ONLY when all three hold for some combo of the rule:
+    1. the rule has `probe_questions`;
+    2. the combo's FIRST group matched;
+    3. the combo is exactly one group short of firing: matched groups ==
+       needed - 1, where needed = `min_groups` if set, else the number of groups.
+  Otherwise no hit. Partial hits must NOT trigger urgent_exit; they make
+  ask_followup ask the probe questions next. Examples: RF01 chest pain alone ->
+  partial; RF01 vomiting alone -> nothing (first group not matched); RF06 adult
+  fever + headache -> partial.
+- A combo may be a ComboSpec object with `min_groups` (fire when at least that many
+  groups match) and `when` (age_lt / age_gte, checked against history.age). If the
+  age is unknown, a combo with `when` is SKIPPED entirely (neither full nor
+  partial). RF06 uses it: under-12s need any 2 of fever / headache / stiff neck;
+  adults still need all 3.
+- Phrases match at the start of a word, so "ulti" must not match inside
+  "consulting", while a stem still matches a longer form ("saans phool" in "saans
+  phool rahi").
+- Negation is NOT handled: "no chest pain" still matches "chest pain" (the safe
+  default for recall; tests/test_rule_engine.py documents it).
 - Must be pure Python and deterministic: no LLM calls, no I/O.
 
 Things to decide (and be ready to explain in the interview):

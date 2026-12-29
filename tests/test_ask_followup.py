@@ -89,14 +89,41 @@ def test_vaccines_after_the_group_for_50_plus():
     assert topics_to_ask({"patient_history": h}) == ["vaccinations"]
 
 
-def test_optional_only_when_required_done_and_turns_remain():
-    h = PatientHistory(
-        chief_complaint="c", onset="o", age=30, conditions=[], medications=[], allergies=[]
-    )
-    assert topics_to_ask({"patient_history": h, "turn_count": 3}) == [
-        "duration", "location", "associated_symptoms",
+DONE = dict(chief_complaint="c", onset="o", age=30, conditions=[], medications=[], allergies=[])
+
+
+def test_wrapup_topics_are_missing_optional_plus_anything_else():
+    h = PatientHistory(**DONE)
+    assert topics_to_ask({"patient_history": h}) == [
+        "duration", "location", "associated_symptoms", "anything_else",
     ]  # fmt: skip
-    assert topics_to_ask({"patient_history": h, "turn_count": 8}) == ["anything_else"]
+    h = PatientHistory(**DONE, location="head", associated_symptoms=[])
+    assert topics_to_ask({"patient_history": h}) == ["duration", "anything_else"]
+    h = PatientHistory(**DONE, duration="constant", location="head", associated_symptoms=[])
+    assert topics_to_ask({"patient_history": h}) == ["anything_else"]
+
+
+def test_wrapup_is_one_message_and_sets_flag(fake_llm):
+    fake_llm.queue(text_response("Where is the pain, and is there anything else?"))
+    out = ask_followup({"patient_history": PatientHistory(**DONE)})
+    assert out["wrapup_asked"] is True
+    assert len(out["messages"]) == 1 and len(fake_llm.calls) == 1
+    user = fake_llm.calls[0]["messages"][0]["content"]
+    for f in ("duration", "location", "associated_symptoms", "anything_else"):
+        assert f"- {FIELD_TOPICS[f]}" in user
+
+
+def test_no_wrapup_flag_while_required_missing(fake_llm):
+    fake_llm.queue(text_response("When did it start?"))
+    out = ask_followup({"patient_history": PatientHistory(chief_complaint="c")})
+    assert "wrapup_asked" not in out
+
+
+def test_probe_question_does_not_set_wrapup(fake_llm):
+    out = ask_followup(
+        {"patient_history": PatientHistory(**DONE), "flags": [_partial("RF01_CARDIAC_CHEST_PAIN")]}
+    )
+    assert "wrapup_asked" not in out and fake_llm.calls == []
 
 
 # --- the LLM call ----------------------------------------------------------------
