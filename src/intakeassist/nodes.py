@@ -18,23 +18,52 @@ Prompts live in prompts.py.
 
 from __future__ import annotations
 
+import uuid
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
+from langchain_core.runnables import RunnableConfig
 
-from intakeassist import prompts
+from intakeassist import prompts, rule_engine, store
 from intakeassist.config import get_settings
 from intakeassist.language import classify_language
 from intakeassist.llm import get_llm, tool_input
+from intakeassist.rules_schema import RuleSet, load_rules
 from intakeassist.state import (
     IntakeState,
+    Language,
     PatientHistory,
+    Status,
     missing_fields,
 )
 from intakeassist.tools import UNKNOWN, normalize_medication
 
 LIST_FIELDS = ("associated_symptoms", "conditions", "medications", "allergies", "vaccinations")
 TEXT_FIELDS = ("chief_complaint", "onset", "duration", "location")
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+@lru_cache
+def get_ruleset() -> RuleSet:
+    """rules.yaml, loaded once. A relative RULES_PATH is taken from the repo root."""
+    path = Path(get_settings().rules_path)
+    return load_rules(path if path.is_absolute() else REPO_ROOT / path)
+
+
+def _thread_id(config: RunnableConfig | None) -> str:
+    return str(((config or {}).get("configurable") or {}).get("thread_id", "unknown"))
+
+
+def _language(state: IntakeState) -> str:
+    """The patient's language as a plain str ("en" / "hi" / "hinglish")."""
+    return str(state.get("language") or Language.EN)
+
+
+def _new_ai_message(text: str) -> AIMessage:
+    # An explicit id lets output_guard replace this exact message later.
+    return AIMessage(text, id=str(uuid.uuid4()))
 
 
 def _latest_patient_text(state: IntakeState) -> str | None:
@@ -178,25 +207,41 @@ def extract(state: IntakeState) -> dict:
     }
 
 
-def red_flag_check(state: IntakeState) -> dict:
-    """Run rule_engine.match_rules over all patient text + extracted history.
+def red_flag_check(state: IntakeState, config: RunnableConfig | None = None) -> dict:
+    """Run rule_engine.match_rules over all patient text + the extracted history.
 
-    Pure Python, no LLM. On any hit: set `flags`, set status=URGENT, write each hit
-    to red_flag_audit, and pin the case in intake_queue.
+    Pure Python, no LLM. `flags` = this turn's hits (full and partial). On a full hit:
+    status=URGENT, each full hit written to red_flag_audit, and the case pinned in
+    intake_queue. Partial hits only make ask_followup send probe questions.
     Writes: `flags`, maybe `status`.
     """
-    # TODO: call rule_engine.match_rules(...) once you've written it
-    return {}
+    ruleset = get_ruleset()
+    text = "\n".join(m.text for m in state.get("messages", []) if isinstance(m, HumanMessage))
+    hits = rule_engine.match_rules(
+        text, state.get("patient_history"), ruleset, state.get("turn_count", 0)
+    )
+    full = [h for h in hits if not h.partial]
+    if not full:
+        return {"flags": hits}
+
+    thread_id = _thread_id(config)
+    store.record_red_flags(thread_id, full, ruleset.version)
+    store.upsert_queue(thread_id, state.get("patient_id"), Status.URGENT.value, pinned=True)
+    return {"flags": hits, "status": Status.URGENT}
 
 
 def urgent_exit(state: IntakeState) -> dict:
-    """Send the FIXED message from rules.yaml `messages[<hit.message_key>][language]`.
+    """Send the FIXED message from rules.yaml `messages[<key>][language]`. No LLM.
 
-    No LLM involved. If several rules fired, prefer `mental_health` alongside or over
-    `emergency` per the doctor's answer. Writes: `messages` (AIMessage), `status`.
+    Only full hits count. `mental_health` wins if any rule with that message fired
+    (it also gives 112). Writes: `messages` (AIMessage), `status`=URGENT.
     """
-    # TODO
-    return {}
+    full = [h for h in state.get("flags", []) if not h.partial]
+    keys = {h.message_key for h in full}
+    key = "mental_health" if "mental_health" in keys else "emergency"
+    message = get_ruleset().messages[key]
+    text = getattr(message, _language(state), message.en)
+    return {"messages": [_new_ai_message(text.strip())], "status": Status.URGENT}
 
 
 def ask_followup(state: IntakeState) -> dict:
