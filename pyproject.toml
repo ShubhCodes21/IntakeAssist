@@ -30,6 +30,7 @@ packages = ["src/intakeassist"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+markers = ["db: needs the local Postgres (skipped when it is unreachable)"]
 
 [tool.ruff]
 line-length = 100
