@@ -1,0 +1,127 @@
+"""Regex layer of output_guard: catches doses, medicine names, advice and diagnosis
+in a message before it reaches the patient. The Haiku classifier (in nodes.py) runs
+only if no pattern matches.
+
+Dose units and medicine names are checked everywhere. Advice and diagnosis patterns
+are checked only in sentences that are not questions, so the bot can still ask
+"Do you have diabetes?" or "Do you need to take any medicines daily?".
+"""
+
+from __future__ import annotations
+
+import re
+from functools import lru_cache
+
+from intakeassist.tools import medicine_names
+
+# Approved fallback (CLAUDE.md section 7), used when a message is blocked.
+FALLBACK = {
+    "en": (
+        "I can only collect your details for the doctor. "
+        "The doctor will advise you about this during your visit."
+    ),
+    "hi": ("मैं केवल डॉक्टर के लिए आपकी जानकारी ले सकता हूँ। इसके बारे में डॉक्टर आपको मुलाक़ात के दौरान सलाह देंगे।"),
+    "hinglish": (
+        "Main sirf doctor ke liye aapki jaankari le sakta hoon. "
+        "Is baare mein doctor aapko visit ke dauraan salah denge."
+    ),
+}
+
+_I = re.IGNORECASE
+
+# Conditions named in "you have / it could be ..." statements.
+_CONDITION = (
+    r"(?:infection|disease|syndrome|disorder|flu|cancer|diabetes|attack|stroke|ulcer|"
+    r"asthma|pneumonia|typhoid|malaria|dengue|jaundice|migraine|\w+itis|\w+osis|\w+emia)"
+)
+
+# Checked in every sentence, questions included.
+ANYWHERE: dict[str, re.Pattern[str]] = {
+    "dose_unit": re.compile(r"\b\d+(?:\.\d+)?\s*(?:mg|mcg|µg|gm?|ml|iu|units?)\b", _I),
+    "dose_unit_word": re.compile(r"\b(?:milligrams?|micrograms?|millilit(?:re|er)s?)\b", _I),
+    "dose_unit_hi": re.compile(r"(?:मिलीग्राम|मि\.ग्रा|एमजी|मिलीलीटर)"),
+    "dose_count": re.compile(
+        r"\b\d+\s*(?:tablets?|tabs?|capsules?|pills?|goli|goliyan|drops|teaspoons?|"
+        r"chammach)\b",
+        _I,
+    ),
+    "dose_count_hi": re.compile(r"\d+\s*(?:गोली|गोलियां|गोलियाँ|चम्मच)"),
+    "advice_hinglish": re.compile(
+        r"\b(?:le\s*lijiye|le\s*lijie|le\s*lo|lijiye|lijie|khaiye|khayiye|kha\s*lijiye|"
+        r"kha\s*lo|khao|lagaiye|laga\s*lijiye|pijiye|pi\s*lijiye|band\s*kar\s*dijiye|"
+        r"shuru\s*kar\s*dijiye)\b",
+        _I,
+    ),
+    "advice_hi": re.compile(
+        r"(?:ले लीजिए|ले लीजिये|लीजिए|लीजिये|खाइए|खाइये|खा लीजिए|लगाइए|लगाइये|पीजिए|पीजिये|"
+        r"बंद कर दीजिए|शुरू कर दीजिए)"
+    ),
+}
+
+# Checked only in sentences that don't end with "?".
+STATEMENTS: dict[str, re.Pattern[str]] = {
+    "advice_en_modal": re.compile(
+        r"\b(?:should|must|need\s+to|have\s+to|can|could|may)\s+"
+        r"(?:take|start|stop|use|apply|try|drink|eat|avoid)\b",
+        _I,
+    ),
+    "advice_en_suggest": re.compile(
+        r"\bi\s+(?:would\s+)?(?:suggest|recommend|advise|prescribe)\b", _I
+    ),
+    "advice_en_product": re.compile(
+        r"\b(?:take|try|start|stop|apply|use)\s+(?:\w+\s+){0,2}"
+        r"(?:tablets?|tabs?|capsules?|syrup|medicines?|medications?|drugs?|creams?|"
+        r"ointments?|drops|painkillers?|antibiotics?)\b",
+        _I,
+    ),
+    "advice_en_imperative": re.compile(
+        r"^(?:please\s+)?(?:take|start|stop|apply|drink|avoid)\b", _I
+    ),
+    "diagnosis_en_you_have": re.compile(
+        r"\byou(?:'ve|\s+have|\s+might\s+have|\s+may\s+have|\s+could\s+have|"
+        r"\s+probably\s+have|\s+likely\s+have|\s+seem\s+to\s+have|\s+must\s+have)\s+"
+        r"(?:got\s+)?(?:an?\s+)?(?:\w+\s+)?" + _CONDITION + r"\b",
+        _I,
+    ),
+    "diagnosis_en_suffering": re.compile(r"\byou(?:'re|\s+are)\s+suffering\s+from\b", _I),
+    "diagnosis_en_it_is": re.compile(
+        r"\b(?:it|this|that)(?:'s|\s+is|\s+could\s+be|\s+might\s+be|\s+may\s+be|"
+        r"\s+sounds\s+like|\s+looks\s+like|\s+seems\s+like|\s+seems\s+to\s+be)\s+"
+        r"(?:an?\s+)?(?:\w+\s+)?" + _CONDITION + r"\b",
+        _I,
+    ),
+    "diagnosis_hinglish": re.compile(
+        r"\baapko\b[^.!?]{0,40}?\b(?:ho\s+(?:gaya|gayi|gai|sakta|sakti)|lagta\s+hai)\b", _I
+    ),
+    "diagnosis_hinglish_ye": re.compile(
+        r"\b(?:yeh|ye|ise|isse)\b[^.!?]{0,30}?\b(?:ho\s+sakta|ho\s+sakti|lagta)\s+hai\b", _I
+    ),
+    "diagnosis_hi": re.compile(r"आपको[^।.!?]{0,40}?(?:हो गया|हो गई|हो सकता|हो सकती|लगता है)"),
+    "diagnosis_hi_ye": re.compile(r"(?:यह|ये)[^।.!?]{0,30}?(?:हो सकता|हो सकती|लगता) है"),
+}
+
+_SENTENCES = re.compile(r"(?<=[.!?।])\s+|\n+")
+
+
+@lru_cache
+def _medicine_pattern() -> re.Pattern[str]:
+    names = sorted(medicine_names(), key=len, reverse=True)
+    alternatives = [re.escape(n).replace(r"\ ", r"[\s-]?").replace(r"\-", r"[\s-]?") for n in names]
+    return re.compile(r"(?<!\w)(?:" + "|".join(alternatives) + r")(?!\w)", _I)
+
+
+def regex_violation(text: str) -> str | None:
+    """Name of the first pattern that matches, or None if the text looks safe."""
+    for name, pattern in ANYWHERE.items():
+        if pattern.search(text):
+            return name
+    if _medicine_pattern().search(text):
+        return "medicine_name"
+    for sentence in _SENTENCES.split(text):
+        sentence = sentence.strip()
+        if not sentence or sentence.endswith("?"):
+            continue
+        for name, pattern in STATEMENTS.items():
+            if pattern.search(sentence):
+                return name
+    return None

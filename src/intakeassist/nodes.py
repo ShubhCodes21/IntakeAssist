@@ -19,6 +19,7 @@ Prompts live in prompts.py.
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from functools import lru_cache
 from pathlib import Path
@@ -29,6 +30,7 @@ from langchain_core.runnables import RunnableConfig
 
 from intakeassist import prompts, rule_engine, store
 from intakeassist.config import get_settings
+from intakeassist.guard import FALLBACK, regex_violation
 from intakeassist.language import classify_language
 from intakeassist.llm import get_llm, response_text, tool_input, tool_uses
 from intakeassist.rules_schema import RuleSet, load_rules
@@ -51,6 +53,7 @@ from intakeassist.tools import (
 LIST_FIELDS = ("associated_symptoms", "conditions", "medications", "allergies", "vaccinations")
 TEXT_FIELDS = ("chief_complaint", "onset", "duration", "location")
 REPO_ROOT = Path(__file__).resolve().parents[2]
+log = logging.getLogger(__name__)
 
 
 @lru_cache
@@ -365,16 +368,57 @@ def _run_tool(name: str, args: dict[str, Any]) -> str:
         return json.dumps({"error": f"{type(exc).__name__}"})
 
 
-def output_guard(state: IntakeState) -> dict:
-    """Block diagnosis or dosing advice in the outgoing message.
+@lru_cache
+def approved_texts() -> frozenset[str]:
+    """Physician-approved fixed texts (fixed messages, probe questions) and the
+    approved fallback. Sent verbatim, so output_guard lets them through."""
+    ruleset = get_ruleset()
+    texts = set(FALLBACK.values())
+    for message in ruleset.messages.values():
+        texts.update(t.strip() for t in (message.en, message.hi, message.hinglish))
+    for rule in ruleset.rules:
+        if rule.probe_questions:
+            for questions in (rule.probe_questions.en, rule.probe_questions.hi,
+                              rule.probe_questions.hinglish):  # fmt: skip
+                texts.update(q.strip() for q in questions)
+    return frozenset(texts)
 
-    Regex first (mg, "take X tablet", "you have <disease>", Hindi equivalents), then a
-    Haiku yes/no classifier. If blocked, replace with a safe fallback question.
-    After this, the graph interrupts to wait for the patient's reply.
-    Writes: `messages` (possibly a replacement).
+
+def classify_advice(text: str) -> bool:
+    """Haiku yes/no: does the message give medical advice? Unclear answer -> True."""
+    response = get_llm().create(
+        model=get_settings().haiku_model,
+        max_tokens=5,
+        system=prompts.GUARD_SYSTEM,
+        messages=[{"role": "user", "content": prompts.GUARD_USER.format(text=text)}],
+    )
+    return not response_text(response).strip().upper().startswith("NO")
+
+
+def output_guard(state: IntakeState) -> dict:
+    """Block diagnosis, medicine names, doses and advice in the outgoing message.
+
+    The latest AIMessage is checked: approved fixed texts pass; otherwise the regex
+    layer (guard.py), then a Haiku yes/no classifier. If blocked, the message is
+    replaced (same id) by the approved fallback in the patient's language, and the
+    block is logged. Writes: `messages` (only when it replaces one).
     """
-    # TODO
-    return {}
+    last = next((m for m in reversed(state.get("messages", [])) if isinstance(m, AIMessage)), None)
+    if last is None:
+        return {}
+    text = last.text.strip()
+    if text in approved_texts():
+        return {}
+
+    reason = regex_violation(text)
+    if reason is None and classify_advice(text):
+        reason = "llm_classifier"
+    if reason is None:
+        return {}
+
+    log.warning("output_guard blocked a message (reason=%s, message_id=%s)", reason, last.id)
+    fallback = FALLBACK.get(_language(state), FALLBACK["en"])
+    return {"messages": [AIMessage(fallback, id=last.id)]}
 
 
 def summarize(state: IntakeState) -> dict:

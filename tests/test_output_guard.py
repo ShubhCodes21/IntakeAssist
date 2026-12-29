@@ -1,0 +1,137 @@
+"""output_guard: regex layer, classifier (mocked), replacement with the fallback."""
+
+import re
+from pathlib import Path
+
+import pytest
+from conftest import text_response
+from langchain_core.messages import AIMessage, HumanMessage
+from langgraph.graph.message import add_messages
+
+from intakeassist.guard import FALLBACK, regex_violation
+from intakeassist.nodes import approved_texts, get_ruleset, output_guard
+from intakeassist.prompts import GUARD_SYSTEM
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_fallback_is_the_approved_text_from_claude_md():
+    brief = re.sub(r"\s+", " ", (ROOT / "CLAUDE.md").read_text(encoding="utf-8"))
+    for lang, text in FALLBACK.items():
+        assert f'{lang} "{text}"' in brief, lang
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Take a paracetamol tablet.",
+        "You should take rest and drink water.",
+        "Please take 500 mg twice daily.",
+        "Use 5 ml of the syrup.",
+        "It sounds like a viral infection.",
+        "You might have typhoid.",
+        "You have gastritis.",
+        "I recommend an antacid.",
+        "Try a painkiller for now.",
+        "Combiflam is fine.",
+        "Are you taking Pan-40?",  # medicine names are blocked even in questions
+        "Dolo le lijiye.",
+        "Aapko viral bukhar ho gaya hai.",
+        "Ye infection lagta hai.",
+        "Din mein 2 goli khaiye.",
+        "आपको मलेरिया हो सकता है।",
+        "दवा ले लीजिए।",
+        "रोज़ 2 गोली लें।",
+        "यह इन्फेक्शन लगता है।",
+    ],
+)
+def test_regex_blocks(text):
+    assert regex_violation(text) is not None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Do you have any allergies?",
+        "Do you have diabetes or high BP?",
+        "Do you need to take any medicines daily?",
+        "Which medicines do you take regularly?",
+        "Since when do you have this pain?",
+        "Is the pain constant, or does it come and go?",
+        "Thank you. The doctor will advise you during your visit. How old are you?",
+        "Please tell me your age.",
+        "Aapko yeh pareshani kab se hai?",
+        "Kya aap koi dawai lete hain, ya koi allergy hai?",
+        "Aapki umar kitni hai?",
+        "क्या आपको कोई एलर्जी है?",
+        "आपकी उम्र कितनी है?",
+        "क्या आप कोई दवा लेते हैं?",
+    ],
+)
+def test_regex_allows_plain_questions(text):
+    assert regex_violation(text) is None
+
+
+# --- the node --------------------------------------------------------------------
+
+
+def _state(text, lang="en", msg_id="m1"):
+    return {
+        "messages": [HumanMessage("question"), AIMessage(text, id=msg_id)],
+        "language": lang,
+    }
+
+
+@pytest.mark.parametrize("lang", ["en", "hi", "hinglish"])
+def test_regex_block_replaces_message_with_fallback(lang, fake_llm):
+    out = output_guard(_state("You should take Dolo 650.", lang))
+    replacement = out["messages"][0]
+    assert replacement.content == FALLBACK[lang]
+    assert replacement.id == "m1"
+    assert fake_llm.calls == []  # regex decided; no LLM call
+
+
+def test_replacement_overwrites_the_same_message_in_state():
+    state = _state("You have gastritis.")
+    merged = add_messages(state["messages"], output_guard(state)["messages"])
+    assert len(merged) == 2
+    assert merged[1].content == FALLBACK["en"]
+
+
+def test_classifier_no_lets_message_through(fake_llm):
+    fake_llm.queue(text_response("NO"))
+    assert output_guard(_state("How long have you had the cough?")) == {}
+    call = fake_llm.calls[0]
+    assert call["model"] == "claude-haiku-5-5"
+    assert call["max_tokens"] == 5
+    assert call["system"] == GUARD_SYSTEM
+    assert call["messages"][0]["content"] == (
+        "<message>\nHow long have you had the cough?\n</message>"
+    )
+
+
+@pytest.mark.parametrize("answer", ["YES", "yes.", "I think so", ""])
+def test_classifier_yes_or_unclear_blocks(answer, fake_llm):
+    fake_llm.queue(text_response(answer))
+    out = output_guard(_state("Warm water with honey usually helps.", "hinglish"))
+    assert out["messages"][0].content == FALLBACK["hinglish"]
+
+
+def test_approved_texts_pass_without_any_check(fake_llm):
+    rf06 = next(r for r in get_ruleset().rules if r.id == "RF06_MENINGITIS")
+    for text in (rf06.probe_questions.en[0], get_ruleset().messages["emergency"].hi.strip()):
+        assert text in approved_texts()
+        assert output_guard(_state(text)) == {}
+    assert fake_llm.calls == []
+
+
+def test_no_bot_message_nothing_to_check(fake_llm):
+    assert output_guard({"messages": [HumanMessage("hi")]}) == {}
+    assert output_guard({}) == {}
+
+
+def test_block_is_logged(caplog):
+    with caplog.at_level("WARNING"):
+        output_guard(_state("You might have typhoid."))
+    assert "output_guard blocked" in caplog.text
+    assert "diagnosis_en_you_have" in caplog.text
