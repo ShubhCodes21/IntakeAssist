@@ -562,7 +562,8 @@ def build_report(results: dict[str, Any], labels: dict[str, Any] | None) -> str:
     L += ["", "Mismatches:", ""] + (mismatches or ["- none"]) + [""]
 
     # turns
-    done = [p for p in patients if p["status"] == "awaiting_doctor"]
+    # chats expected to finish normally that reached the doctor summary
+    done = [p for p in exp_normal if p["status"] == "awaiting_doctor"]
     turns = [p["turn_count"] for p in done]
     not_collected = Counter(f for p in done for f in p["missing_fields"])
     L += [
@@ -640,6 +641,11 @@ def build_report(results: dict[str, Any], labels: dict[str, Any] | None) -> str:
     else:
         L.append("- none")
     L.append("")
+
+    notes = labels.get("notes") or []
+    if notes:
+        L += ["## Reviewer notes (Claude, from reading the transcripts)", ""]
+        L += [f"- {n}" for n in notes] + [""]
 
     L += ["## Cost (real tokens from the API's usage fields)", ""] + cost_table(results["calls"])
     L += ["", LIMITATIONS]
