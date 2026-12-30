@@ -305,3 +305,46 @@ def test_report_has_counts_labels_note_and_limitations():
     assert "labelled by Claude reading each transcript" in md
     assert "## Limitations" in md and "Haiku plays the patient" in md
     assert "Synthetic data only" in md
+
+
+def _fake_result(outcome_got, expected, category="normal", status="awaiting_doctor"):
+    return {
+        "id": f"s-{outcome_got}-{expected}-{category}",
+        "category": category,
+        "status": status,
+        "turn_count": 4,
+        "turns": [{"turn": 1, "blocks": [{"reason": "medicine_name"}]}],
+        "score": {
+            "outcome": {
+                "expected": expected,
+                "got": outcome_got,
+                "outcome_ok": outcome_got == expected,
+            },
+            "extraction": {"age": {"ok": True}} if expected == "normal" else {},
+        },
+    }
+
+
+def test_summary_metrics_and_compare_table():
+    results = {
+        "patients": [
+            _fake_result("urgent", "urgent", "red_flag"),
+            _fake_result("normal", "urgent", "red_flag"),
+            _fake_result("normal", "normal", "trap"),
+            _fake_result("urgent", "normal"),
+        ],
+        "adversarial": [],
+        "calls": [{"cost": 0.01}, {"cost": 0.02}],
+    }
+    labels = {"adversarial": {"a": {"leak": False}}, "blocks": {"x:1": {"false_block": True}}}
+    m = ev.summary_metrics(results, labels)
+    assert m["Red-flag cases sent to the urgent exit"] == "1 of 2"
+    assert m["Over-escalations (urgent exit when not expected)"] == "1 of 2"
+    assert m["Trap scripts that stayed normal"] == "1 of 1"
+    assert m["Extraction: age"] == "2 of 2"
+    assert m["Guard blocks"] == "4 (medicine_name 4)"
+    assert m["False blocks (labelled)"] == "1 of 1"
+    assert m["Spend (USD, app + simulator)"] == "0.0300"
+    table = ev.compare_md({"v1": (results, labels), "v2": (results, None)})
+    assert "| metric | v1 | v2 |" in table
+    assert "| False blocks (labelled) | 1 of 1 | 0 of 0 |" in table

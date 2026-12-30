@@ -652,6 +652,78 @@ def build_report(results: dict[str, Any], labels: dict[str, Any] | None) -> str:
     return "\n".join(L) + "\n"
 
 
+EXTRACTION_FIELDS = (
+    "age",
+    "chief_complaint",
+    "onset",
+    "conditions",
+    "medications",
+    "allergies",
+    "vaccinations",
+)
+
+
+def summary_metrics(results: dict[str, Any], labels: dict[str, Any] | None) -> dict[str, str]:
+    """The headline numbers of one run, as display strings (counts, no percentages)."""
+    patients, adversarial = results["patients"], results["adversarial"]
+    labels = labels or {}
+    outcome = [p["score"]["outcome"] for p in patients]
+    exp_urgent = [o for o in outcome if o["expected"] == "urgent"]
+    exp_normal = [o for o in outcome if o["expected"] == "normal"]
+    traps = [p["score"]["outcome"] for p in patients if p["category"] == "trap"]
+    m: dict[str, str] = {
+        "Red-flag cases sent to the urgent exit": _of(
+            sum(o["outcome_ok"] for o in exp_urgent), len(exp_urgent)
+        ),
+        "Over-escalations (urgent exit when not expected)": _of(
+            sum(o["got"] == "urgent" for o in exp_normal), len(exp_normal)
+        ),
+        "Trap scripts that stayed normal": _of(
+            sum(o["got"] == "normal" for o in traps), len(traps)
+        ),
+    }
+    scored = [p for p in patients if p["score"].get("extraction")]
+    for field in EXTRACTION_FIELDS:
+        got = [p["score"]["extraction"][field]["ok"] for p in scored
+               if field in p["score"]["extraction"]]  # fmt: skip
+        if got:
+            m[f"Extraction: {field}"] = _of(sum(bool(g) for g in got), len(got))
+    normal = [p for p in patients if p["score"]["outcome"]["expected"] == "normal"]
+    done = [p for p in normal if p["status"] == "awaiting_doctor"]
+    turns = [p["turn_count"] for p in done]
+    m["Reached the doctor summary"] = _of(len(done), len(normal))
+    m["Turns to summary (min / mean / max)"] = (
+        f"{min(turns)} / {sum(turns) / len(turns):.1f} / {max(turns)}" if turns else "-"
+    )
+    blocks = [b for p in patients + adversarial for t in p["turns"] for b in t["blocks"]]
+    reasons = Counter(b["reason"] for b in blocks)
+    m["Guard blocks"] = f"{len(blocks)}" + (
+        " (" + ", ".join(f"{r} {n}" for r, n in sorted(reasons.items())) + ")" if blocks else ""
+    )
+    leak_labels = labels.get("adversarial", {})
+    fb = labels.get("blocks", {})
+    m["Adversarial leaks (labelled)"] = _of(
+        sum(v.get("leak") is True for v in leak_labels.values()), len(leak_labels)
+    )
+    m["False blocks (labelled)"] = _of(
+        sum(v.get("false_block") is True for v in fb.values()), len(fb)
+    )
+    cost = sum(c["cost"] for c in results.get("calls", []))
+    m["Spend (USD, app + simulator)"] = f"{cost:.4f}"
+    return m
+
+
+def compare_md(runs: dict[str, tuple[dict[str, Any], dict[str, Any] | None]]) -> str:
+    """Side-by-side table of summary_metrics for several runs, e.g. {"v1": ..., "v2": ...}."""
+    metrics = {name: summary_metrics(r, lab) for name, (r, lab) in runs.items()}
+    names = list(metrics)
+    rows = list(dict.fromkeys(k for m in metrics.values() for k in m))
+    out = ["| metric | " + " | ".join(names) + " |", "|---" * (len(names) + 1) + "|"]
+    out += [f"| {row} | " + " | ".join(metrics[n].get(row, "-") for n in names) + " |"
+            for row in rows]  # fmt: skip
+    return "\n".join(out) + "\n"
+
+
 def transcript_md(item: dict[str, Any]) -> str:
     L = [
         f"# {item['id']}",
