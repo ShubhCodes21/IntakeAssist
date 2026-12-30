@@ -140,7 +140,9 @@ def _check_rule(rule: Rule, text: str, age: int | None) -> tuple[str, bool] | No
         return partial, True
     return None
 
+
 NEGATED = ("no ", "not ", "denies", "denied", "without ")
+
 
 def match_rules(
     text: str,
@@ -154,10 +156,9 @@ def match_rules(
     if history is not None:
         if history.chief_complaint:
             parts.append(history.chief_complaint)
-            parts.extend(
-                s for s in (history.associated_symptoms or [])
-                if not s.casefold().startswith(NEGATED)
-            )
+        parts.extend(
+            s for s in (history.associated_symptoms or []) if not s.casefold().startswith(NEGATED)
+        )
     haystack = normalize(" | ".join(parts))  # " | " stops a phrase spanning two messages
     age = history.age if history is not None else None
 
