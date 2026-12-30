@@ -1,7 +1,9 @@
-"""Builds the LangGraph StateGraph.
+"""Builds the LangGraph StateGraph: nodes, edges and route_after_red_flags().
 
-Nodes are registered here. EDGES AND ROUTING ARE YOURS TO WRITE BY HAND (Shubh):
-see the TODO block in build_graph().
+The edges and the routing were written by hand (Shubh). One patient message is one
+graph run (START ... output_guard or urgent_exit -> END); the checkpointer keeps the
+state between runs. summarize -> doctor_review pauses with interrupt() until the
+doctor's text resumes it. Routing contract: tests/test_graph_routing.py.
 """
 
 from langgraph.graph import END, START, StateGraph
