@@ -123,3 +123,8 @@ def test_node_sends_closing_message_in_patient_language(fake_llm, queue_writes, 
     assert msg.content == CLOSING[lang or "en"]
     # the closing message is not part of what Sonnet summarised
     assert "Thank you" not in fake_llm.calls[0]["messages"][0]["content"]
+
+
+def test_summary_prompt_limits_denials_to_explicit_ones():
+    assert "Only say a symptom was denied if the patient explicitly said" in SUMMARY_SYSTEM
+    assert '"Nothing else" is not a denial of specific symptoms.' in SUMMARY_SYSTEM

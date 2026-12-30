@@ -198,3 +198,33 @@ def test_full_hit_from_rules_is_kept_over_probe_hit(writes):
     out = red_flag_check(_probe_state("yes, and I am sweating"), CONFIG)
     (hit,) = out["flags"]
     assert hit.rule_id == RF01 and not hit.matched_phrase.startswith("probe answer")
+
+
+# --- turn of first firing ------------------------------------------------------------
+
+
+def _at_turn(hit, turn):
+    return hit.model_copy(update={"turn": turn})
+
+
+def test_flag_keeps_the_turn_it_first_fired(monkeypatch, writes):
+    partial = _hit("RF01_CARDIAC_CHEST_PAIN", partial=True)  # engine says turn 2 (now)
+    _fake_rules(monkeypatch, [partial])
+    state = {**STATE, "flags": [_at_turn(partial, 1)]}
+    (hit,) = red_flag_check(state, CONFIG)["flags"]
+    assert hit.turn == 1
+
+
+def test_partial_becoming_full_gets_the_turn_it_became_full(monkeypatch, writes):
+    full = _hit("RF01_CARDIAC_CHEST_PAIN")  # turn 2
+    _fake_rules(monkeypatch, [full])
+    state = {**STATE, "flags": [_at_turn(_hit("RF01_CARDIAC_CHEST_PAIN", partial=True), 1)]}
+    out = red_flag_check(state, CONFIG)
+    assert out["flags"][0].turn == 2
+    assert writes[0][1][1][0].turn == 2  # the audit row has that turn too
+
+
+def test_new_rule_gets_the_current_turn(monkeypatch, writes):
+    _fake_rules(monkeypatch, [_hit("RF01_CARDIAC_CHEST_PAIN", partial=True)])
+    (hit,) = red_flag_check({**STATE, "flags": []}, CONFIG)["flags"]
+    assert hit.turn == 2

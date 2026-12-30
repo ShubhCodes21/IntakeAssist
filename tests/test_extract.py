@@ -1,5 +1,6 @@
 """extract node: Haiku is mocked."""
 
+import pytest
 from conftest import tool_response
 from langchain_core.messages import AIMessage, HumanMessage
 
@@ -31,10 +32,25 @@ def test_correction_replaces_text_and_age():
     assert (h.age, h.onset) == (34, "3 days ago")
 
 
-def test_lists_union_case_insensitive():
-    old = PatientHistory(associated_symptoms=["cough"])
-    h = merge_history(old, {"associated_symptoms": ["Cough", "body ache"]})
-    assert h.associated_symptoms == ["cough", "body ache"]
+@pytest.mark.parametrize("field", ["conditions", "associated_symptoms", "vaccinations"])
+def test_replace_fields_take_the_latest_non_empty_extraction(field):
+    old = PatientHistory(**{field: ["diabetes", "x"]})
+    h = merge_history(old, {field: ["diabetes (sugar)", "Diabetes (Sugar)"]})
+    assert getattr(h, field) == ["diabetes (sugar)"]  # replaced, deduped within
+
+
+@pytest.mark.parametrize("field", ["conditions", "associated_symptoms", "vaccinations"])
+def test_replace_fields_keep_old_list_when_new_is_empty_or_missing(field):
+    old = PatientHistory(**{field: ["flu vaccine"]})
+    assert getattr(merge_history(old, {field: []}), field) == ["flu vaccine"]
+    assert getattr(merge_history(old, {}), field) == ["flu vaccine"]
+
+
+def test_allergies_and_medications_keep_the_union():
+    old = PatientHistory(allergies=["dust"], medications=["metformin (Glycomet)"])
+    h = merge_history(old, {"allergies": ["Dust", "penicillin"], "medications": ["Telma"]})
+    assert h.allergies == ["dust", "penicillin"]
+    assert h.medications == ["metformin (Glycomet)", "telmisartan (Telma)"]
 
 
 def test_none_answer_becomes_empty_list():

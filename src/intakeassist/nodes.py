@@ -58,6 +58,11 @@ from intakeassist.tools import (
 
 LIST_FIELDS = ("associated_symptoms", "conditions", "medications", "allergies", "vaccinations")
 TEXT_FIELDS = ("chief_complaint", "onset", "duration", "location")
+# extract re-reads the whole chat each turn. These lists take the latest non-empty
+# extraction (no near-duplicates); allergies and medications keep the union, since
+# losing one is a safety risk (decided by Shubh, 30 Dec 2026).
+REPLACE_LIST_FIELDS = ("conditions", "associated_symptoms", "vaccinations")
+UNION_LIST_FIELDS = ("medications", "allergies")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 log = logging.getLogger(__name__)
 
@@ -180,8 +185,9 @@ def merge_history(old: PatientHistory | None, new: dict[str, Any]) -> PatientHis
     """Merge extracted fields into the history.
 
     Never overwrite a filled field with an empty one. Text and age: a new non-blank
-    value replaces the old one (the patient may correct themselves). Lists: union;
-    [] ("none") only fills a field that wasn't asked yet.
+    value replaces the old one (the patient may correct themselves). Lists in
+    REPLACE_LIST_FIELDS: the latest non-empty extraction replaces the old list.
+    Lists in UNION_LIST_FIELDS: union. [] ("none") only fills a field not asked yet.
     """
     data = (old or PatientHistory()).model_dump()
 
@@ -206,7 +212,9 @@ def merge_history(old: PatientHistory | None, new: dict[str, Any]) -> PatientHis
         if field == "medications":
             values = _normalise_medications(values)
             key = _medication_key
-        if values:
+        if values and field in REPLACE_LIST_FIELDS:
+            data[field] = _union([], values, key)  # dedupe within the new list
+        elif values:
             data[field] = _union(data[field] or [], values, key)
         elif data[field] is None:
             data[field] = []  # explicit "none"
@@ -311,6 +319,10 @@ def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
         h.rule_id == probe_hit.rule_id and not h.partial for h in hits
     ):
         hits = [h for h in hits if h.rule_id != probe_hit.rule_id] + [probe_hit]
+    # Keep the turn each rule FIRST fired (as partial or as full).
+    first = {(h.rule_id, h.partial): h.turn for h in state.get("flags", [])}
+    hits = [h.model_copy(update={"turn": first.get((h.rule_id, h.partial), h.turn)})
+            for h in hits]  # fmt: skip
     full = [h for h in hits if not h.partial]
     if not full:
         return {"flags": hits}

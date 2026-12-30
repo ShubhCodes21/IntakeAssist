@@ -110,6 +110,20 @@ def test_classifier_no_lets_message_through(fake_llm):
     )
 
 
+# Real false block from the 30 Dec smoke run: sympathy + restating symptoms.
+HINDI_SYMPATHY = "आपको तीन दिन से बुखार और बदन दर्द है, यह सुनकर दुख हुआ। कृपया बताइए आपकी उम्र कितनी है?"
+
+
+def test_restating_symptoms_with_sympathy_is_not_advice(fake_llm):
+    assert "Restating the patient's own symptoms or expressing sympathy is NOT advice" in (
+        GUARD_SYSTEM
+    )
+    assert regex_violation(HINDI_SYMPATHY) is None  # the regex layer lets it through
+    fake_llm.queue(text_response("NO"))
+    assert output_guard(_state(HINDI_SYMPATHY, "hi")) == {}
+    assert HINDI_SYMPATHY in fake_llm.calls[0]["messages"][0]["content"]
+
+
 @pytest.mark.parametrize("answer", ["YES", "yes.", "I think so", ""])
 def test_classifier_yes_or_unclear_blocks(answer, fake_llm):
     fake_llm.queue(text_response(answer))
