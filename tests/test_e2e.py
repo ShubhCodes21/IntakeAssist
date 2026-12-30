@@ -412,3 +412,15 @@ def test_normal_intake_on_postgres():
         get_checkpointer().delete_thread(tid)
         conn.close()
         close_pool()
+
+
+def test_every_haiku_call_disables_thinking_and_summary_uses_low_effort(app, writes):
+    # Haiku 5.5 / Sonnet 5.5 think by default and max_tokens covers thinking + text.
+    fake = use(ScriptedLLM(NORMAL_EXTRACTS, NORMAL_ASKS))
+    run_normal(app, cfg())
+    haiku = [c for c in fake.calls if c["model"] == get_settings().haiku_model]
+    sonnet = [c for c in fake.calls if c["model"] == get_settings().sonnet_model]
+    assert len(haiku) == 10 and len(sonnet) == 1
+    assert all(c["thinking"] == {"type": "disabled"} for c in haiku)
+    assert sonnet[0]["output_config"] == {"effort": "low"} and "thinking" not in sonnet[0]
+    assert sonnet[0]["max_tokens"] == 2000

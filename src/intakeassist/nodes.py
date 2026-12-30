@@ -61,6 +61,15 @@ TEXT_FIELDS = ("chief_complaint", "onset", "duration", "location")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 log = logging.getLogger(__name__)
 
+# Claude Haiku 5.5 and Sonnet 5.5 think adaptively by default, and max_tokens covers
+# thinking + text. Haiku's tasks here (extraction, one short question, a YES/NO check)
+# don't need it, so it is turned off (accepted on Haiku 5.5 at effort high or lower).
+# Sonnet 5.5 rejects "disabled": summarize lowers effort instead and leaves room
+# in max_tokens for some thinking before the 5-line note.
+NO_THINKING: dict[str, str] = {"type": "disabled"}
+SUMMARY_OUTPUT_CONFIG: dict[str, str] = {"effort": "low"}
+SUMMARY_MAX_TOKENS = 2000
+
 
 @lru_cache
 def get_ruleset() -> RuleSet:
@@ -216,6 +225,7 @@ def extract(state: IntakeState) -> dict:
     response = get_llm().create(
         model=settings.haiku_model,
         max_tokens=1024,
+        thinking=NO_THINKING,
         system=prompts.EXTRACT_SYSTEM,
         messages=[
             {
@@ -406,6 +416,7 @@ def ask_followup(state: IntakeState) -> dict:
         response = get_llm().create(
             model=settings.haiku_model,
             max_tokens=300,
+            thinking=NO_THINKING,
             system=system,
             messages=messages,
             tools=tools,
@@ -477,6 +488,7 @@ def classify_advice(text: str) -> bool:
     response = get_llm().create(
         model=get_settings().haiku_model,
         max_tokens=5,
+        thinking=NO_THINKING,
         system=prompts.GUARD_SYSTEM,
         messages=[{"role": "user", "content": prompts.GUARD_USER.format(text=text)}],
     )
@@ -570,7 +582,8 @@ def summarize(state: IntakeState, config: RunnableConfig) -> dict:
     flags = flags_text(state.get("flags", []), state.get("asked_probes", []))
     response = get_llm().create(
         model=get_settings().sonnet_model,
-        max_tokens=600,
+        max_tokens=SUMMARY_MAX_TOKENS,
+        output_config=SUMMARY_OUTPUT_CONFIG,
         system=prompts.SUMMARY_SYSTEM,
         messages=[
             {

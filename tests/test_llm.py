@@ -75,3 +75,16 @@ def test_response_helpers():
     assert response_text(resp) == "Hi there"
     assert tool_input(resp, "x") == {"a": 1}
     assert tool_input(resp, "y") is None
+
+
+def test_thinking_and_output_config_are_sent_and_part_of_the_cache_key(tmp_path):
+    sdk = _FakeSDK()
+    client = CachedAnthropic(client=sdk, cache_dir=tmp_path)
+    base = dict(model="m", max_tokens=5, system="s", messages=[{"role": "user", "content": "x"}])
+    client.create(**base)
+    client.create(**base, thinking={"type": "disabled"})
+    client.create(**base, output_config={"effort": "low"})
+    assert len(sdk.calls) == 3
+    assert "thinking" not in sdk.calls[0] and "output_config" not in sdk.calls[0]
+    assert sdk.calls[1]["thinking"] == {"type": "disabled"}
+    assert sdk.calls[2]["output_config"] == {"effort": "low"}

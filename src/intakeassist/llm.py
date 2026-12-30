@@ -1,7 +1,8 @@
 """Thin Anthropic client wrapper with a disk cache.
 
 Every response is cached in `.cache/llm/<sha256>.json`, keyed on the full request
-(model, system prompt, messages, tools, tool_choice, max_tokens), and reused on
+(model, system prompt, messages, tools, tool_choice, max_tokens, thinking,
+output_config), and reused on
 the next identical request. Responses are plain dicts (the SDK message dumped to
 JSON), so a cached response and a live one look the same.
 
@@ -34,6 +35,8 @@ class LLM(Protocol):
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
         tool_choice: dict[str, Any] | None = None,
+        thinking: dict[str, Any] | None = None,
+        output_config: dict[str, Any] | None = None,
     ) -> dict[str, Any]: ...
 
 
@@ -58,6 +61,8 @@ class CachedAnthropic:
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
         tool_choice: dict[str, Any] | None = None,
+        thinking: dict[str, Any] | None = None,
+        output_config: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         request: dict[str, Any] = {
             "model": model,
@@ -69,6 +74,10 @@ class CachedAnthropic:
             request["tools"] = tools
         if tool_choice:
             request["tool_choice"] = tool_choice
+        if thinking:
+            request["thinking"] = thinking
+        if output_config:
+            request["output_config"] = output_config
 
         key = hashlib.sha256(
             json.dumps(request, sort_keys=True, ensure_ascii=False).encode("utf-8")
