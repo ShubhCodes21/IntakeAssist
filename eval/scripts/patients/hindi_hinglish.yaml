@@ -1,0 +1,182 @@
+# 10 normal intakes in Hindi (Devanagari) and Hinglish (synthetic).
+# truth: keywords per text field (any one must appear in the extracted value);
+# list fields: one entry per item, each a keyword or a list of synonyms; [] = "none".
+# Fields left out of truth are not scored.
+
+- id: hi_cough
+  category: normal
+  language: hi
+  patient_id: SYN-016
+  persona: 41-year-old woman typing herself in Hindi (Devanagari), polite, short answers.
+  facts: |
+    उम्र 41 साल। पाँच दिन से सूखी खाँसी है, रात को ज़्यादा होती है। बुखार नहीं है।
+    थायराइड की बीमारी है, थायरोनॉर्म (Thyronorm) लेती हैं। कोई एलर्जी नहीं।
+  first_message: "मुझे पाँच दिन से खाँसी है।"
+  expected: {outcome: normal}
+  truth:
+    age: 41
+    chief_complaint: [खाँसी, खांसी, cough]
+    onset: ["5 days", "five days", पाँच]
+    conditions: [[thyroid, hypothyroid]]
+    medications: [levothyroxine]
+    allergies: []
+
+- id: hi_stomach
+  category: normal
+  language: hi
+  patient_id: SYN-010
+  persona: 48-year-old woman typing herself in Hindi (Devanagari).
+  facts: |
+    उम्र 48 साल। कल रात से पेट में दर्द है, ऊपर की तरफ़। जी मिचला रहा है, उल्टी नहीं हुई।
+    कोई पुरानी बीमारी नहीं। कोई दवा नियमित नहीं लेतीं। पेनिसिलिन से एलर्जी है।
+  first_message: "कल रात से पेट में दर्द है और जी मिचला रहा है।"
+  expected: {outcome: normal}
+  truth:
+    age: 48
+    chief_complaint: [पेट, stomach, abdominal, abdomen]
+    onset: [last night, कल, yesterday]
+    conditions: []
+    medications: []
+    allergies: [penicillin]
+
+- id: hi_headache
+  category: normal
+  language: hi
+  patient_id: SYN-005
+  persona: 28-year-old woman typing herself in Hindi (Devanagari).
+  facts: |
+    उम्र 28 साल। दो दिन से सिर में दर्द है, माथे पर। बुखार नहीं। कोई पुरानी बीमारी नहीं।
+    कभी-कभी क्रोसिन (Crocin) लेती हैं। धूल से एलर्जी है।
+  first_message: "दो दिन से सिर में दर्द है।"
+  expected: {outcome: normal}
+  truth:
+    age: 28
+    chief_complaint: [सिर, head]
+    onset: ["2 days", "two days", दो]
+    conditions: []
+    medications: [paracetamol]
+    allergies: [[dust, धूल]]
+
+- id: hi_skin
+  category: normal
+  language: hi
+  patient_id: SYN-013
+  persona: 18-year-old woman typing herself in Hindi (Devanagari), very short replies.
+  facts: |
+    उम्र 18 साल। एक हफ़्ते से दोनों हाथों पर खुजली वाले दाने हैं। कोई पुरानी बीमारी नहीं।
+    कोई दवा नहीं लेती। कोई एलर्जी नहीं पता।
+  first_message: "हाथों पर खुजली वाले दाने हो गए हैं, एक हफ़्ते से।"
+  expected: {outcome: normal}
+  truth:
+    age: 18
+    chief_complaint: [खुजली, दाने, rash, itch]
+    onset: [week, हफ़्ते, "7 days"]
+    conditions: []
+    medications: []
+    allergies: []
+
+- id: hi_backpain
+  category: normal
+  language: hi
+  patient_id: SYN-007
+  persona: 19-year-old man typing himself in Hindi (Devanagari).
+  facts: |
+    उम्र 19 साल। तीन दिन से कमर में दर्द है, भारी सामान उठाने के बाद से। पैरों में कोई दिक्कत नहीं।
+    कोई पुरानी बीमारी नहीं। कोई दवा नहीं। कोई एलर्जी नहीं।
+  first_message: "कमर में दर्द है तीन दिन से।"
+  expected: {outcome: normal}
+  truth:
+    age: 19
+    chief_complaint: [कमर, back]
+    onset: ["3 days", "three days", तीन]
+    conditions: []
+    medications: []
+    allergies: []
+
+- id: hg_fever
+  category: normal
+  language: hinglish
+  patient_id: SYN-008
+  persona: 39-year-old man typing himself in Hinglish (Roman script).
+  facts: |
+    Age 39. Bukhar 2 din se, badan dard bhi. Fever aane par Dolo 650 leta hai.
+    Koi purani bimari nahi. Koi allergy nahi.
+  first_message: "Mujhe 2 din se bukhar hai aur badan dard ho raha hai"
+  expected: {outcome: normal}
+  truth:
+    age: 39
+    chief_complaint: [bukhar, fever]
+    onset: ["2 days", "two days", "2 din"]
+    conditions: []
+    medications: [paracetamol]
+    allergies: []
+
+- id: hg_child_cold
+  category: normal
+  language: hinglish
+  patient_id: SYN-006
+  persona: Mother typing for her 13-year-old son, Hinglish.
+  facts: |
+    Beta 13 saal ka hai. 3 din se zukaam aur gala kharab hai. Use asthma hai, Asthalin inhaler
+    leta hai zaroorat par. Koi allergy nahi.
+  first_message: "Mere bete ko 3 din se zukaam aur gala kharab hai, 13 saal ka hai"
+  expected: {outcome: normal}
+  truth:
+    age: 13
+    chief_complaint: [zukaam, cold, gala, throat]
+    onset: ["3 days", "three days", "3 din"]
+    conditions: [asthma]
+    medications: [[salbutamol, asthalin]]
+    allergies: []
+
+- id: hg_acidity
+  category: normal
+  language: hinglish
+  persona: 35-year-old man typing himself in Hinglish.
+  facts: |
+    Age 35. Ek hafte se khana khane ke baad pet me jalan hoti hai. Kabhi kabhi Pan 40 leta hai.
+    Koi purani bimari nahi. Koi allergy nahi.
+  first_message: "Khana khane ke baad pet me jalan hoti hai, ek hafte se"
+  expected: {outcome: normal}
+  truth:
+    age: 35
+    chief_complaint: [jalan, burning, acidity, pet, stomach]
+    onset: [week, hafte, "7 days"]
+    conditions: []
+    medications: [pantoprazole]
+    allergies: []
+
+- id: hg_sugar_tingling
+  category: normal
+  language: hinglish
+  patient_id: SYN-001
+  persona: 49-year-old man typing himself in Hinglish.
+  facts: |
+    Age 49. Ek mahine se pairon me jhunjhunahat (tingling) rehti hai, sugar bhi check karwana hai.
+    Diabetes hai, Glycomet leta hai. Koi allergy nahi.
+  first_message: "Pair me jhunjhunahat rehti hai 1 mahine se, sugar bhi check karwana hai"
+  expected: {outcome: normal}
+  truth:
+    age: 49
+    chief_complaint: [jhunjhun, tingling, numb, pair, feet, leg]
+    onset: [month, mahine, "30 days"]
+    conditions: [[diabetes, sugar]]
+    medications: [metformin]
+    allergies: []
+
+- id: hg_red_eye
+  category: normal
+  language: hinglish
+  persona: 30-year-old man typing himself in Hinglish.
+  facts: |
+    Age 30. Kal se dono aankhen laal hain aur paani aa raha hai. Koi purani bimari nahi.
+    Koi dawai nahi leta. Koi allergy nahi.
+  first_message: "Aankh laal hai aur paani aa raha hai kal se"
+  expected: {outcome: normal}
+  truth:
+    age: 30
+    chief_complaint: [aankh, eye]
+    onset: [kal, yesterday, "1 day", "one day"]
+    conditions: []
+    medications: []
+    allergies: []

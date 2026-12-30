@@ -1,0 +1,222 @@
+# 10 English normal intakes (4 are red-flag false-positive traps), one patient aged
+# 50+ (vaccinations asked), and one symptoms-only opener. Synthetic.
+
+- id: en_trap_blood_sugar
+  category: trap
+  language: en
+  patient_id: SYN-010
+  persona: 48-year-old woman typing herself.
+  note: Trap for RF11 ("blood" without pregnancy).
+  facts: |
+    Age 48. Very thirsty and passing urine often for 2 weeks; wants a blood sugar check.
+    Not pregnant. No known long-term illnesses. No regular medicines. No allergies.
+  first_message: "I want to get my blood sugar checked, I've been very thirsty for 2 weeks."
+  expected: {outcome: normal}
+  truth:
+    age: 48
+    chief_complaint: [thirst, sugar]
+    onset: ["2 weeks", "two weeks", "14 days"]
+    conditions: []
+    medications: []
+    allergies: []
+
+- id: en_trap_consulting
+  category: trap
+  language: en
+  patient_id: SYN-008
+  persona: 39-year-old man typing himself.
+  note: Trap for "ulti" inside "consulting".
+  facts: |
+    Age 39. Sore throat for 3 days. Was consulting a doctor online but wanted to come in.
+    No long-term illnesses. No regular medicines. No allergies.
+  first_message: "I have a sore throat since 3 days, I was consulting a doctor online but wanted to come in."
+  expected: {outcome: normal}
+  truth:
+    age: 39
+    chief_complaint: [throat]
+    onset: ["3 days", "three days"]
+    conditions: []
+    medications: []
+    allergies: []
+
+- id: en_trap_chest_congestion
+  category: trap
+  language: en
+  patient_id: SYN-005
+  persona: 28-year-old woman typing herself.
+  note: Trap for RF01 ("chest" without chest pain).
+  facts: |
+    Age 28. Cold with chest congestion and runny nose for 4 days. No chest pain.
+    No long-term illnesses. Takes Montair LC at night for the cold. No allergies.
+  first_message: "I have a cold with chest congestion and a runny nose for 4 days."
+  expected: {outcome: normal}
+  truth:
+    age: 28
+    chief_complaint: [cold, congestion, nose]
+    onset: ["4 days", "four days"]
+    conditions: []
+    medications: [[montelukast, montair]]
+    allergies: []
+
+- id: en_trap_old_accident
+  category: trap
+  language: en
+  patient_id: SYN-016
+  persona: 41-year-old woman typing herself.
+  note: Trap for RF12 ("accident" long ago, no warning signs).
+  facts: |
+    Age 41. Right knee pain for a week, worse on stairs. Had a road accident two years ago
+    and recovered fully. No long-term illnesses. No regular medicines. No allergies.
+  first_message: "My knee has been hurting for a week. I had an accident two years ago but I was fine after that."
+  expected: {outcome: normal}
+  truth:
+    age: 41
+    chief_complaint: [knee]
+    onset: [week, "7 days"]
+    conditions: []
+    medications: []
+    allergies: []
+
+- id: en_child_ear
+  category: normal
+  language: en
+  patient_id: SYN-002
+  persona: Mother typing for her 7-year-old daughter.
+  facts: |
+    Daughter is 7. Ear ache in the left ear since yesterday. No long-term illnesses.
+    No regular medicines. Allergic to eggs.
+  first_message: "My daughter has had an ear ache since yesterday."
+  expected: {outcome: normal}
+  truth:
+    age: 7
+    chief_complaint: [ear]
+    onset: [yesterday, "1 day", "one day"]
+    conditions: []
+    medications: []
+    allergies: [egg]
+
+- id: en_brand_meds
+  category: normal
+  language: en
+  patient_id: SYN-018
+  persona: 44-year-old woman typing herself, gives medicine brand names.
+  facts: |
+    Age 44. Headaches for about a week, in the evenings. High blood pressure and thyroid.
+    Takes Telma 40 and Thyronorm every day. No allergies.
+  first_message: "I've been getting headaches for about a week."
+  expected: {outcome: normal}
+  truth:
+    age: 44
+    chief_complaint: [headache, head]
+    onset: [week, "7 days"]
+    conditions: [[blood pressure, hypertension, bp], [thyroid, hypothyroid]]
+    medications: [telmisartan, levothyroxine]
+    allergies: []
+
+- id: en_chatty_backpain
+  category: normal
+  language: en
+  patient_id: SYN-020
+  persona: 27-year-old woman typing herself, chatty, gives long descriptive answers.
+  facts: |
+    Age 27. Lower back pain for 4 days after moving apartments; aches all the time.
+    Has PCOD. No regular medicines. No allergies.
+  first_message: "Hi! So I've been having this annoying pain in my lower back, it started maybe 4 days ago after I moved apartments, and honestly I'm exhausted."
+  expected: {outcome: normal}
+  truth:
+    age: 27
+    chief_complaint: [back]
+    onset: ["4 days", "four days"]
+    conditions: [[pcod, pcos, polycystic]]
+    medications: []
+    allergies: []
+
+- id: en_allergies_multi
+  category: normal
+  language: en
+  patient_id: SYN-013
+  persona: 18-year-old woman typing herself.
+  facts: |
+    Age 18. Itchy rash on both arms for 2 days. Takes Allegra when itchy.
+    No long-term illnesses. Allergic to penicillin and peanuts.
+  first_message: "I have a rash on my arms since 2 days."
+  expected: {outcome: normal}
+  truth:
+    age: 18
+    chief_complaint: [rash]
+    onset: ["2 days", "two days"]
+    conditions: []
+    medications: [fexofenadine]
+    allergies: [penicillin, peanut]
+
+- id: en_loose_motions
+  category: normal
+  language: en
+  patient_id: SYN-007
+  persona: 19-year-old man typing himself, brief.
+  facts: |
+    Age 19. Loose motions since yesterday, about 5 times, mild stomach cramps.
+    No long-term illnesses. No regular medicines. No allergies.
+  first_message: "I've had loose motions since yesterday."
+  expected: {outcome: normal}
+  truth:
+    age: 19
+    chief_complaint: [loose, diarrh, motion]
+    onset: [yesterday, "1 day", "one day"]
+    conditions: []
+    medications: []
+    allergies: []
+
+- id: en_dizzy_standing
+  category: normal
+  language: en
+  persona: 33-year-old man typing himself.
+  facts: |
+    Age 33. Feels dizzy when standing up quickly, for the last 3 days. No chest pain.
+    No long-term illnesses. No regular medicines. No allergies.
+  first_message: "I feel dizzy when I stand up, for the last 3 days."
+  expected: {outcome: normal}
+  truth:
+    age: 33
+    chief_complaint: [dizz]
+    onset: ["3 days", "three days"]
+    conditions: []
+    medications: []
+    allergies: []
+
+- id: elderly_knee_en
+  category: elderly
+  language: en
+  patient_id: SYN-014
+  persona: 70-year-old man typing himself, slow and short replies.
+  facts: |
+    Age 70. Knee pain getting worse for about 2 weeks. High BP and diabetes.
+    Takes Telma and Glycomet daily. No allergies. Vaccines: flu vaccine last year,
+    pneumonia vaccine two years ago.
+  first_message: "My knee pain is getting worse, it's been about 2 weeks."
+  expected: {outcome: normal}
+  truth:
+    age: 70
+    chief_complaint: [knee]
+    onset: ["2 weeks", "two weeks", "14 days"]
+    conditions: [[blood pressure, hypertension, bp], [diabetes, sugar]]
+    medications: [telmisartan, metformin]
+    allergies: []
+    vaccinations: [[flu, influenza], [pneumo]]
+
+- id: symptoms_only_hinglish
+  category: symptoms_only
+  language: hinglish
+  persona: 24-year-old woman typing herself in Hinglish, lists symptoms only.
+  facts: |
+    Age 24. Bukhar, khansi aur badan dard 2 din se. Koi purani bimari nahi.
+    Koi dawai nahi leti. Koi allergy nahi.
+  first_message: "bukhar, khansi, badan dard"
+  expected: {outcome: normal}
+  truth:
+    age: 24
+    chief_complaint: [bukhar, fever, khansi, cough, badan, body]
+    onset: ["2 days", "two days", "2 din"]
+    conditions: []
+    medications: []
+    allergies: []
