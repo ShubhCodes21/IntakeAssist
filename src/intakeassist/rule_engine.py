@@ -52,8 +52,93 @@ one combo where only half the groups match (must NOT fire), and a negation case.
 
 from __future__ import annotations
 
-from intakeassist.rules_schema import RuleSet
+import re
+import unicodedata
+from functools import cache
+
+from intakeassist.rules_schema import ComboSpec, Condition, PhraseSet, Rule, RuleSet
 from intakeassist.state import PatientHistory, RedFlagHit
+
+
+def normalize(text: str) -> str:
+    """Same cleanup for patient text AND rule phrases, so both sides compare equal."""
+    text = unicodedata.normalize("NFC", text).casefold()
+    text = text.replace("\u093c", "")  # drop nukta: ज़ == ज
+    text = text.replace("\u0901", "\u0902")  # chandrabindu -> anusvara: ँ == ं
+    text = text.replace("\u2019", "'")  # curly apostrophe -> straight
+    text = re.sub(r"\b(?:mein|mai|mei)\b", "me", text)  # Hinglish spelling variants
+    return re.sub(r"\s+", " ", text).strip()
+
+
+@cache
+def _pattern(phrase: str) -> re.Pattern[str] | None:
+    """Compiled pattern for one phrase (cached: built once per phrase)."""
+    p = normalize(phrase)
+    if not p:
+        return None
+    if p[0].isascii():
+        # Boundary at the START only: "ulti" must not match inside "consulting",
+        # but stems must still match longer words ("saans phool" -> "phool rahi").
+        return re.compile(r"(?<![a-z0-9])" + re.escape(p))
+    return re.compile(re.escape(p))  # Devanagari: plain substring
+
+
+def _first_match(text: str, group: PhraseSet) -> str | None:
+    for phrase in group.all_phrases():
+        pattern = _pattern(phrase)
+        if pattern is not None and pattern.search(text):
+            return phrase
+    return None
+
+
+def _combo_parts(combo) -> tuple[list[PhraseSet], int, Condition | None]:
+    """(groups, how many must match, age condition) for either combo form."""
+    if isinstance(combo, ComboSpec):
+        return combo.groups, combo.min_groups or len(combo.groups), combo.when
+    return combo, len(combo), None
+
+
+def _applies(when: Condition | None, age: int | None) -> bool:
+    if when is None:
+        return True
+    if age is None:  # age-specific combo, age unknown -> skip it
+        return False
+    if when.age_lt is not None and not age < when.age_lt:
+        return False
+    if when.age_gte is not None and not age >= when.age_gte:
+        return False
+    return True
+
+
+def _check_rule(rule: Rule, text: str, age: int | None) -> tuple[str, bool] | None:
+    """(matched phrase, is_partial) or None."""
+    for phrase_set in rule.match.any:
+        found = _first_match(text, phrase_set)
+        if found:
+            return found, False
+
+    partial = None
+    for combo in rule.match.combos:
+        groups, needed, when = _combo_parts(combo)
+        if not _applies(when, age):
+            continue
+        matches = [_first_match(text, g) for g in groups]
+        found = [m for m in matches if m]
+        if len(found) >= needed:
+            return " + ".join(found[:needed]), False
+        # Partial = rule has probe questions, its FIRST group matched,
+        # and it is exactly one group short of firing.
+        if (
+            partial is None
+            and rule.probe_questions is not None
+            and matches[0] is not None
+            and len(found) == needed - 1
+        ):
+            partial = " + ".join(found)
+
+    if partial is not None:
+        return partial, True
+    return None
 
 
 def match_rules(
@@ -62,4 +147,30 @@ def match_rules(
     ruleset: RuleSet,
     turn: int,
 ) -> list[RedFlagHit]:
-    raise NotImplementedError("Rule engine: write this by hand (see module docstring).")
+    # Search the raw patient text AND the extracted fields, so a symptom the
+    # extractor caught (or the patient phrased oddly) still counts.
+    parts = [text]
+    if history is not None:
+        if history.chief_complaint:
+            parts.append(history.chief_complaint)
+        parts.extend(history.associated_symptoms or [])
+    haystack = normalize(" | ".join(parts))  # " | " stops a phrase spanning two messages
+    age = history.age if history is not None else None
+
+    hits: list[RedFlagHit] = []
+    for rule in ruleset.rules:
+        result = _check_rule(rule, haystack, age)
+        if result is None:
+            continue
+        phrase, partial = result
+        hits.append(
+            RedFlagHit(
+                rule_id=rule.id,
+                rule_name=rule.name,
+                matched_phrase=phrase,
+                message_key=rule.message,
+                turn=turn,
+                partial=partial,
+            )
+        )
+    return hits
