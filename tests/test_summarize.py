@@ -5,7 +5,7 @@ from conftest import text_response
 from langchain_core.messages import AIMessage, HumanMessage
 
 from intakeassist import store
-from intakeassist.nodes import field_table, flags_text, summarize
+from intakeassist.nodes import CLOSING, approved_texts, field_table, flags_text, summarize
 from intakeassist.prompts import SUMMARY_SYSTEM
 from intakeassist.state import PatientHistory, RedFlagHit, Status
 
@@ -93,3 +93,33 @@ def test_node_with_empty_history(fake_llm, queue_writes):
     out = summarize({}, CONFIG)
     assert "| Age | not collected |" in out["draft_summary"]
     assert out["draft_summary"].endswith("Note:\n(no note generated)")
+
+
+# --- closing message (approved by Shubh, 30 Dec 2026) -----------------------------
+
+APPROVED_CLOSING = {
+    "en": "Thank you. Your details have been sent to the doctor. Please wait to be called "
+    "for your consultation.",
+    "hi": "धन्यवाद। आपकी जानकारी डॉक्टर को भेज दी गई है। कृपया अपनी बारी का इंतज़ार करें।",
+    "hinglish": "Dhanyavaad. Aapki jaankari doctor ko bhej di gayi hai. Kripya apni baari ka "
+    "intezaar karein.",
+}
+
+
+def test_closing_text_is_exactly_the_approved_text():
+    assert CLOSING == APPROVED_CLOSING
+    assert set(CLOSING.values()) <= approved_texts()
+
+
+@pytest.mark.parametrize("lang", ["en", "hi", "hinglish", None])
+def test_node_sends_closing_message_in_patient_language(fake_llm, queue_writes, lang):
+    fake_llm.queue(text_response(NOTE))
+    state = {"messages": [HumanMessage("x")], "patient_history": PatientHistory()}
+    if lang:
+        state["language"] = lang
+    out = summarize(state, CONFIG)
+    (msg,) = out["messages"]
+    assert isinstance(msg, AIMessage) and msg.id
+    assert msg.content == CLOSING[lang or "en"]
+    # the closing message is not part of what Sonnet summarised
+    assert "Thank you" not in fake_llm.calls[0]["messages"][0]["content"]

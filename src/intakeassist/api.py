@@ -58,7 +58,7 @@ class ChatTurn(BaseModel):
 
 class Reply(BaseModel):
     thread_id: str
-    reply: str | None  # None when the intake ended without a message (summary written)
+    reply: str | None  # the bot message of this turn (None only if there was none)
     status: str
     language: str | None
     turn_count: int

@@ -26,7 +26,7 @@ from intakeassist.config import get_settings
 from intakeassist.db import close_pool, make_serializer
 from intakeassist.graph import build_graph
 from intakeassist.guard import FALLBACK
-from intakeassist.nodes import get_ruleset
+from intakeassist.nodes import CLOSING, get_ruleset
 from intakeassist.state import Status
 
 NOTE = "\n".join(f"Line {i}." for i in range(1, 6))
@@ -148,7 +148,8 @@ def test_normal_intake_to_summary_and_doctor_review(app, writes):
     assert "not asked" in draft  # duration was never collected
     assert "- none" in draft  # no red flags
     assert draft.rstrip().endswith(NOTE)
-    assert r4["messages"][-1].text == "It is a dry cough in my throat, nothing else."
+    assert r4["messages"][-2].text == "It is a dry cough in my throat, nothing else."
+    assert last_ai(r4) == CLOSING["en"]  # fixed text: no guard classifier call
     assert writes == [("queue", config["configurable"]["thread_id"], "SYN-005",
                        "awaiting_doctor", False)]  # fmt: skip
 

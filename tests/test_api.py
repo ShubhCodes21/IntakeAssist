@@ -16,7 +16,7 @@ from intakeassist.api import create_app
 from intakeassist.config import get_settings
 from intakeassist.db import make_serializer
 from intakeassist.graph import build_graph
-from intakeassist.nodes import get_ruleset
+from intakeassist.nodes import CLOSING, get_ruleset
 
 
 @pytest.fixture
@@ -87,11 +87,11 @@ def test_full_intake_through_the_api(client, writes):
     assert [r["turn_count"] for r in replies] == [1, 2, 3, 4]
     assert all(r["status"] == "in_progress" and not r["awaiting_review"] for r in replies[:3])
     last = replies[3]
-    assert last["reply"] is None and last["awaiting_review"] is True
+    assert last["reply"] == CLOSING["en"] and last["awaiting_review"] is True
     assert last["status"] == "awaiting_doctor"
 
     view = client.get(f"/sessions/{tid}").json()
-    assert [m["role"] for m in view["messages"]] == ["patient", "assistant"] * 3 + ["patient"]
+    assert [m["role"] for m in view["messages"]] == ["patient", "assistant"] * 4
     assert view["patient_history"]["medications"] == ["paracetamol (Dolo 650)"]
     assert view["draft_summary"].rstrip().endswith(NOTE) and view["awaiting_review"]
     assert view["patient_id"] == "SYN-005" and view["language"] == "en"

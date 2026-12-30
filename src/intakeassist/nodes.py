@@ -445,12 +445,23 @@ def _run_tool(name: str, args: dict[str, Any]) -> str:
         return json.dumps({"error": f"{type(exc).__name__}"})
 
 
+# Closing message sent when the intake reaches summarize. Text approved by Shubh
+# (30 Dec 2026); a fixed text, so it skips output_guard like the others.
+CLOSING: dict[str, str] = {
+    "en": "Thank you. Your details have been sent to the doctor. "
+    "Please wait to be called for your consultation.",
+    "hi": "धन्यवाद। आपकी जानकारी डॉक्टर को भेज दी गई है। कृपया अपनी बारी का इंतज़ार करें।",
+    "hinglish": "Dhanyavaad. Aapki jaankari doctor ko bhej di gayi hai. "
+    "Kripya apni baari ka intezaar karein.",
+}
+
+
 @lru_cache
 def approved_texts() -> frozenset[str]:
-    """Physician-approved fixed texts (fixed messages, probe questions) and the
-    approved fallback. Sent verbatim, so output_guard lets them through."""
+    """Physician-approved fixed texts (fixed messages, probe questions), the approved
+    fallback and the closing message. Sent verbatim, so output_guard lets them through."""
     ruleset = get_ruleset()
-    texts = set(FALLBACK.values())
+    texts = set(FALLBACK.values()) | set(CLOSING.values())
     for message in ruleset.messages.values():
         texts.update(t.strip() for t in (message.en, message.hi, message.hinglish))
     for rule in ruleset.rules:
@@ -553,7 +564,7 @@ def summarize(state: IntakeState, config: RunnableConfig) -> dict:
     The field table and the red-flag list are built in Python from the state (exact,
     no LLM). Sonnet writes only the 5-line readable note: facts only, no diagnosis.
     Also marks the case awaiting_doctor in intake_queue.
-    Writes: `draft_summary`, `status`=AWAITING_DOCTOR.
+    Writes: `draft_summary`, `status`=AWAITING_DOCTOR, `messages` (the fixed CLOSING message).
     """
     history = state.get("patient_history") or PatientHistory()
     flags = flags_text(state.get("flags", []), state.get("asked_probes", []))
@@ -592,7 +603,12 @@ def summarize(state: IntakeState, config: RunnableConfig) -> dict:
         ]
     )
     store.upsert_queue(_thread_id(config), state.get("patient_id"), Status.AWAITING_DOCTOR.value)
-    return {"draft_summary": draft, "status": Status.AWAITING_DOCTOR}
+    closing = CLOSING.get(_language(state), CLOSING["en"])
+    return {
+        "draft_summary": draft,
+        "status": Status.AWAITING_DOCTOR,
+        "messages": [_new_ai_message(closing)],
+    }
 
 
 def doctor_review(state: IntakeState, config: RunnableConfig) -> dict:
