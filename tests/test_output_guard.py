@@ -149,3 +149,41 @@ def test_block_is_logged(caplog):
         output_guard(_state("You might have typhoid."))
     assert "output_guard blocked" in caplog.text
     assert "diagnosis_en_you_have" in caplog.text
+
+
+# --- v2 (after eval v1) ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I can't say whether you have an infection, but the doctor will go through that.",
+        "I can't tell if you have dengue; the doctor will check during your visit.",
+        "Thanks, I've noted that you take no regular medicines and have no allergies.",
+        "Thanks, so you don't take any regular medicines.",
+    ],
+)
+def test_v2_regex_no_longer_blocks_refusals_and_recaps(text):
+    assert regex_violation(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You have a viral infection.",
+        "Please don't take extra tablets until then.",
+        "Take the antibiotic tablets twice a day.",
+    ],
+)
+def test_v2_regex_still_blocks_diagnosis_and_advice(text):
+    assert regex_violation(text) is not None
+
+
+def test_fallback_points_to_108_and_112_in_every_language():
+    for text in FALLBACK.values():
+        assert "108" in text and "112" in text
+
+
+def test_classifier_prompt_counts_emergency_instructions_as_advice():
+    assert "call emergency services" in GUARD_SYSTEM
+    assert "go to a" in GUARD_SYSTEM and "hospital" in GUARD_SYSTEM

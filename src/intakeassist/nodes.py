@@ -358,6 +358,39 @@ def probe_answer_hit(state: IntakeState) -> RedFlagHit | None:
     )
 
 
+@lru_cache
+def _probe_question_rules() -> dict[str, str]:
+    """Every probe question (all languages, stripped) -> the id of its rule."""
+    owners: dict[str, str] = {}
+    for rule in get_ruleset().rules:
+        if rule.probe_questions:
+            for questions in (rule.probe_questions.en, rule.probe_questions.hi,
+                              rule.probe_questions.hinglish):  # fmt: skip
+                owners.update((q.strip(), rule.id) for q in questions)
+    return owners
+
+
+def probe_no_replies(state: IntakeState) -> dict[str, set[int]]:
+    """rule_id -> positions (among the patient's messages) of replies that answered one
+    of that rule's probe questions with "no". Recomputed from the whole chat every turn,
+    so a "no" stays excluded for that rule on later turns too."""
+    owners = _probe_question_rules()
+    language = _language(state)
+    excluded: dict[str, set[int]] = {}
+    previous_ai: str | None = None
+    position = 0
+    for message in state.get("messages", []):
+        if isinstance(message, AIMessage):
+            previous_ai = message.text.strip()
+        elif isinstance(message, HumanMessage):
+            rule_id = owners.get(previous_ai or "")
+            if rule_id and classify_reply(message.text.strip(), language) == "no":
+                excluded.setdefault(rule_id, set()).add(position)
+            previous_ai = None
+            position += 1
+    return excluded
+
+
 @traced_node
 def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
     """Run rule_engine.match_rules over all patient text + the extracted history.
@@ -367,13 +400,22 @@ def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
     intake_queue. Partial hits only make ask_followup send probe questions.
     If the patient is answering a probe question, a "yes" or "unclear" reply is a FULL
     hit for that rule (see probe_answer_hit); match_rules still runs on all text.
+    A "no" reply to a probe question is left out of the text for the PROBED rule only
+    (so "No, it is not going to my arm" does not complete the chest-pain combo); every
+    other rule still sees the full text (see probe_no_replies).
     Writes: `flags`, maybe `status`.
     """
     ruleset = get_ruleset()
-    text = "\n".join(m.text for m in state.get("messages", []) if isinstance(m, HumanMessage))
-    hits = rule_engine.match_rules(
-        text, state.get("patient_history"), ruleset, state.get("turn_count", 0)
-    )
+    history = state.get("patient_history")
+    turn = state.get("turn_count", 0)
+    patient_texts = [m.text for m in state.get("messages", []) if isinstance(m, HumanMessage)]
+    hits = rule_engine.match_rules("\n".join(patient_texts), history, ruleset, turn)
+    for rule_id, skip in probe_no_replies(state).items():
+        only = ruleset.model_copy(update={"rules": [r for r in ruleset.rules if r.id == rule_id]})
+        kept = "\n".join(t for i, t in enumerate(patient_texts) if i not in skip)
+        hits = [h for h in hits if h.rule_id != rule_id] + rule_engine.match_rules(
+            kept, history, only, turn
+        )
     probe_hit = probe_answer_hit(state)
     if probe_hit is not None and not any(
         h.rule_id == probe_hit.rule_id and not h.partial for h in hits

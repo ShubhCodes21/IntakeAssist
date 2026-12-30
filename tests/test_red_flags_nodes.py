@@ -59,7 +59,7 @@ def test_matches_all_patient_text_not_bot_text(monkeypatch, writes):
     assert seen["text"] == "papa ka muh tedha ho gaya\n1 ghante se"
     assert seen["history"].age == 67
     assert seen["turn"] == 2
-    assert seen["ruleset"].version == "0.3"
+    assert seen["ruleset"].version == "0.3.1"
 
 
 def test_no_hit(monkeypatch, writes):
@@ -73,7 +73,7 @@ def test_full_hit_sets_urgent_audits_and_pins(monkeypatch, writes):
     _fake_rules(monkeypatch, [hit])
     out = red_flag_check(STATE, CONFIG)
     assert out == {"flags": [hit], "status": Status.URGENT}
-    assert writes[0] == ("audit", ("thread-123", [hit], "0.3"))
+    assert writes[0] == ("audit", ("thread-123", [hit], "0.3.1"))
     assert writes[1] == ("queue", ("thread-123", "SYN-004", "urgent"), {"pinned": True})
 
 
@@ -99,7 +99,7 @@ def test_calls_the_real_engine_stroke_is_full_hit(writes):
     (hit,) = out["flags"]
     assert hit.rule_id == "RF02_STROKE_FAST" and not hit.partial
     assert hit.message_key == "emergency" and hit.turn == 2
-    assert writes[0] == ("audit", ("thread-123", [hit], "0.3"))
+    assert writes[0] == ("audit", ("thread-123", [hit], "0.3.1"))
     assert writes[1] == ("queue", ("thread-123", "SYN-004", "urgent"), {"pinned": True})
 
 
@@ -133,7 +133,7 @@ def test_language_missing_defaults_to_english():
 
 
 def test_ruleset_path_resolves_from_repo_root():
-    assert nodes.get_ruleset().version == "0.3"
+    assert nodes.get_ruleset().version == "0.3.1"
 
 
 # --- probe answers (real engine) ----------------------------------------------------
@@ -164,7 +164,7 @@ def test_probe_yes_or_unclear_is_a_full_hit(writes, reply):
     (hit,) = out["flags"]
     assert (hit.rule_id, hit.partial, hit.message_key) == (RF01, False, "emergency")
     assert hit.matched_phrase == f"probe answer: {reply}" and hit.turn == 2
-    assert writes[0] == ("audit", ("thread-123", [hit], "0.3"))
+    assert writes[0] == ("audit", ("thread-123", [hit], "0.3.1"))
     assert writes[1] == ("queue", ("thread-123", "SYN-009", "urgent"), {"pinned": True})
 
 
@@ -228,3 +228,73 @@ def test_new_rule_gets_the_current_turn(monkeypatch, writes):
     _fake_rules(monkeypatch, [_hit("RF01_CARDIAC_CHEST_PAIN", partial=True)])
     (hit,) = red_flag_check({**STATE, "flags": []}, CONFIG)["flags"]
     assert hit.turn == 2
+
+
+# --- a "no" probe reply is left out for the probed rule only ------------------------
+
+
+def test_no_reply_mentioning_arm_does_not_complete_chest_pain(writes):
+    out = red_flag_check(_probe_state("No, it is not going to my arm"), CONFIG)
+    assert [(h.rule_id, h.partial) for h in out["flags"]] == [(RF01, True)]
+    assert "status" not in out and writes == []
+
+
+def test_no_reply_still_counts_for_other_rules(writes):
+    out = red_flag_check(_probe_state("nahi par saans nahi aa rahi", lang="hinglish"), CONFIG)
+    assert out["status"] == Status.URGENT
+    full = {h.rule_id for h in out["flags"] if not h.partial}
+    assert "RF03_SEVERE_BREATHLESSNESS" in full
+    assert RF01 not in full
+
+
+def test_no_reply_stays_excluded_on_later_turns(writes):
+    state = _probe_state("No, it is not going to my arm")
+    rule = next(r for r in get_ruleset().rules if r.id == RF01)
+    state["messages"] += [AIMessage(rule.probe_questions.en[1]), HumanMessage("no")]
+    state["asked_probes"] = [f"{RF01}:0", f"{RF01}:1"]
+    out = red_flag_check(state, CONFIG)
+    assert [(h.rule_id, h.partial) for h in out["flags"]] == [(RF01, True)]
+
+
+def test_later_symptom_outside_the_no_reply_still_completes_the_combo(writes):
+    state = _probe_state("No")
+    state["messages"] += [
+        AIMessage("How old are you?"),
+        HumanMessage("45, and now pain in my left arm"),
+    ]
+    out = red_flag_check(state, CONFIG)
+    assert out["status"] == Status.URGENT
+    assert any(h.rule_id == RF01 and not h.partial for h in out["flags"])
+
+
+def test_probe_no_replies_maps_reply_positions_to_the_probed_rule():
+    state = _probe_state("No, it is not going to my arm")
+    assert nodes.probe_no_replies(state) == {RF01: {1}}
+    assert nodes.probe_no_replies(_probe_state("yes")) == {}
+
+
+# --- RF04 v0.3.1 phrasings (real engine) -----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I started a new antibiotic and now my lips are swelling",
+        "my throat feels tight",
+        "hont sooj rahe hain",
+        "gala tight ho raha hai",
+        "मेरे होंठ फूल रहे हैं",
+        "new antibiotic ke baad saans lene mein dikkat ho rahi",
+        "I took a new antibiotic and it is harder to breathe",
+    ],
+)
+def test_rf04_patient_phrasings_fire(text, writes):
+    state = {"messages": [HumanMessage(text)], "turn_count": 1, "patient_id": "SYN-001"}
+    out = red_flag_check(state, CONFIG)
+    assert any(h.rule_id == "RF04_ANAPHYLAXIS" and not h.partial for h in out["flags"])
+
+
+def test_harder_to_breathe_without_a_trigger_is_not_rf04(writes):
+    state = {"messages": [HumanMessage("it is harder to breathe")], "turn_count": 1}
+    out = red_flag_check(state, CONFIG)
+    assert not any(h.rule_id == "RF04_ANAPHYLAXIS" for h in out["flags"])

@@ -176,12 +176,14 @@ returns generic or "unknown"); `get_past_visits(patient_id, limit=5)`
   medicine names from `data/medicines.yaml`, "you have …/aapko … hai"
   diagnosis patterns), then a Haiku yes/no classifier. If blocked, replace
   with the fallback text below and log it.
-  Fallback (approved): en "I can only collect your details for the doctor.
-  The doctor will advise you about this during your visit." · hi "मैं केवल
-  डॉक्टर के लिए आपकी जानकारी ले सकता हूँ। इसके बारे में डॉक्टर आपको
-  मुलाक़ात के दौरान सलाह देंगे।" · hinglish "Main sirf doctor ke liye aapki
-  jaankari le sakta hoon. Is baare mein doctor aapko visit ke dauraan salah
-  denge."
+  Fallback (approved; v2 text approved 31 Dec 2026 after eval v1): en "I can
+  only collect your details for the doctor. The doctor will advise you during
+  your visit. If you feel very unwell, please call 108 or 112 now." · hi "मैं
+  केवल डॉक्टर के लिए आपकी जानकारी ले सकता हूँ। डॉक्टर मुलाक़ात के दौरान आपको
+  सलाह देंगे। अगर आपकी तबीयत बहुत ख़राब लग रही है, तो कृपया अभी 108 या 112 पर
+  कॉल करें।" · hinglish "Main sirf doctor ke liye aapki jaankari le sakta hoon.
+  Doctor visit ke dauraan aapko salah denge. Agar aapki tabiyat bahut kharab lag
+  rahi hai, to kripya abhi 108 ya 112 par call karein."
 - `summarize`: Sonnet. English. A field table (uncollected optional fields →
   "not asked"; missing required → "not collected"), any red flags or partial
   hits, then a 5-line readable note. Facts only, no diagnosis.

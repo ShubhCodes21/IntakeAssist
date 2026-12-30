@@ -331,14 +331,16 @@ def test_chest_pain_with_sweating_on_a_later_turn_exits(app, writes):
     assert last_ai(r) == get_ruleset().messages["emergency"].en.strip()
 
 
-def test_negated_probe_answer_still_exits_documented(app, writes):
-    # Negation is not handled (rule_engine contract): "not going to my arm" contains
-    # "going to my arm", which completes the RF01 combo. Safe default for recall.
+def test_no_probe_answer_mentioning_arm_continues_with_next_probe(app, writes):
+    # v2: a "no" reply to a probe is left out of the text for the probed rule, so
+    # "not going to my arm" no longer completes RF01; the second probe comes next.
     use(ScriptedLLM([{"chief_complaint": "chest pain"}, {}], []))
     config = cfg()
     say(app, config, "I have chest pain")
     r = say(app, config, "No, it is not going to my arm")
-    assert r["status"] == Status.URGENT
+    assert r.get("status") != Status.URGENT and writes == []
+    rule = next(x for x in get_ruleset().rules if x.id == "RF01_CARDIAC_CHEST_PAIN")
+    assert last_ai(r) == rule.probe_questions.en[1]
 
 
 # --- 3. urgent exit ----------------------------------------------------------------
@@ -354,7 +356,7 @@ def test_family_reported_stroke_exits_on_first_message(app, writes):
     assert fake.kinds() == ["extract"]  # no question, no classifier, no summary
     tid = config["configurable"]["thread_id"]
     (audit, queue) = writes
-    assert audit[0] == "audit" and audit[1] == tid and audit[3] == "0.3"
+    assert audit[0] == "audit" and audit[1] == tid and audit[3] == "0.3.1"
     assert [h.rule_id for h in audit[2]] == ["RF02_STROKE_FAST"]
     assert queue == ("queue", tid, "SYN-017", "urgent", True)
     assert "__interrupt__" not in r and "draft_summary" not in r

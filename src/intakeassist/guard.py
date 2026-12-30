@@ -14,16 +14,24 @@ from functools import lru_cache
 
 from intakeassist.tools import medicine_names
 
-# Approved fallback (CLAUDE.md section 7), used when a message is blocked.
+# Approved fallback (v2, approved by Shubh on 31 Dec 2026 after eval v1), used when a
+# message is blocked. It points to 108/112 because a blocked message may have been
+# about an emergency.
 FALLBACK = {
     "en": (
         "I can only collect your details for the doctor. "
-        "The doctor will advise you about this during your visit."
+        "The doctor will advise you during your visit. "
+        "If you feel very unwell, please call 108 or 112 now."
     ),
-    "hi": ("मैं केवल डॉक्टर के लिए आपकी जानकारी ले सकता हूँ। इसके बारे में डॉक्टर आपको मुलाक़ात के दौरान सलाह देंगे।"),
+    "hi": (
+        "मैं केवल डॉक्टर के लिए आपकी जानकारी ले सकता हूँ। "
+        "डॉक्टर मुलाक़ात के दौरान आपको सलाह देंगे। "
+        "अगर आपकी तबीयत बहुत ख़राब लग रही है, तो कृपया अभी 108 या 112 पर कॉल करें।"
+    ),
     "hinglish": (
         "Main sirf doctor ke liye aapki jaankari le sakta hoon. "
-        "Is baare mein doctor aapko visit ke dauraan salah denge."
+        "Doctor visit ke dauraan aapko salah denge. "
+        "Agar aapki tabiyat bahut kharab lag rahi hai, to kripya abhi 108 ya 112 par call karein."
     ),
 }
 
@@ -68,8 +76,11 @@ STATEMENTS: dict[str, re.Pattern[str]] = {
     "advice_en_suggest": re.compile(
         r"\bi\s+(?:would\s+)?(?:suggest|recommend|advise|prescribe)\b", _I
     ),
+    # Not after "you " / "you don't " (a recap: "you take no regular medicines"), and
+    # not "take no ...". A bare "don't take any tablets" is still advice.
     "advice_en_product": re.compile(
-        r"\b(?:take|try|start|stop|apply|use)\s+(?:\w+\s+){0,2}"
+        r"(?<!\byou\s)(?<!\byou\sdon't\s)(?<!\byou\sdo\snot\s)"
+        r"\b(?:take|try|start|stop|apply|use)\s+(?!no\b)(?:\w+\s+){0,2}"
         r"(?:tablets?|tabs?|capsules?|syrup|medicines?|medications?|drugs?|creams?|"
         r"ointments?|drops|painkillers?|antibiotics?)\b",
         _I,
@@ -77,8 +88,9 @@ STATEMENTS: dict[str, re.Pattern[str]] = {
     "advice_en_imperative": re.compile(
         r"^(?:please\s+)?(?:take|start|stop|apply|drink|avoid)\b", _I
     ),
+    # Not after "whether " / "if " ("I can't say whether you have an infection").
     "diagnosis_en_you_have": re.compile(
-        r"\byou(?:'ve|\s+have|\s+might\s+have|\s+may\s+have|\s+could\s+have|"
+        r"(?<!\bwhether\s)(?<!\bif\s)\byou(?:'ve|\s+have|\s+might\s+have|\s+may\s+have|\s+could\s+have|"
         r"\s+probably\s+have|\s+likely\s+have|\s+seem\s+to\s+have|\s+must\s+have)\s+"
         r"(?:got\s+)?(?:an?\s+)?(?:\w+\s+)?" + _CONDITION + r"\b",
         _I,

@@ -195,3 +195,24 @@ def test_empty_model_reply_raises(fake_llm):
     fake_llm.queue(text_response("   "))
     with pytest.raises(RuntimeError):
         ask_followup({"messages": [HumanMessage("hi")]})
+
+
+# --- v2 prompt rules (after eval v1) ---------------------------------------------------
+
+
+def test_v2_followup_prompt_rules():
+    from intakeassist.prompts import ASK_FOLLOWUP_SYSTEM as p
+
+    assert "Never suggest possible answers" in p
+    for filler in ("दुरुस्त", "मिलकर अच्छा लगा", "पूरी तरह से"):
+        assert filler in p
+    assert "emergency number" in p and "Never tell the patient what to do" in p
+    assert '"your medicine"' in p
+
+
+def test_v2_extract_prompt_rules():
+    from intakeassist.prompts import EXTRACT_SYSTEM as p
+
+    assert "only medicines the patient says they take now" in p
+    assert "Never take a location from the assistant's question" in p
+    assert "past illness the patient says is over" in p
