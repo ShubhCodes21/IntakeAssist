@@ -35,7 +35,8 @@ from intakeassist.config import get_settings
 from intakeassist.guard import FALLBACK, regex_violation
 from intakeassist.language import classify_language
 from intakeassist.llm import get_llm, response_text, tool_input, tool_uses
-from intakeassist.rules_schema import RuleSet, load_rules
+from intakeassist.probe_answers import classify_reply
+from intakeassist.rules_schema import Rule, RuleSet, load_rules
 from intakeassist.state import (
     OPTIONAL_FIELDS,
     IntakeState,
@@ -236,12 +237,58 @@ def extract(state: IntakeState) -> dict:
     }
 
 
+PROBE_ANSWER_MAX_CHARS = 80
+
+
+def last_probe_asked(state: IntakeState) -> tuple[Rule, int] | None:
+    """(rule, index) if the bot message just before the patient's latest reply was the
+    most recently asked probe question (in any language), else None."""
+    asked = state.get("asked_probes") or []
+    messages = state.get("messages") or []
+    if not asked or not messages or not isinstance(messages[-1], HumanMessage):
+        return None
+    previous_ai = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
+    if previous_ai is None:
+        return None
+    rule_id, _, index = asked[-1].rpartition(":")
+    rule = next((r for r in get_ruleset().rules if r.id == rule_id), None)
+    if rule is None or rule.probe_questions is None or not index.isdigit():
+        return None
+    i = int(index)
+    questions = {
+        q[i].strip()
+        for q in (rule.probe_questions.en, rule.probe_questions.hi, rule.probe_questions.hinglish)
+        if i < len(q)
+    }
+    return (rule, i) if previous_ai.text.strip() in questions else None
+
+
+def probe_answer_hit(state: IntakeState) -> RedFlagHit | None:
+    """A FULL hit when the patient answers a probe question "yes" or "unclear"."""
+    probe = last_probe_asked(state)
+    if probe is None:
+        return None
+    rule, _ = probe
+    reply = state["messages"][-1].text.strip()
+    if classify_reply(reply, _language(state)) == "no":
+        return None
+    return RedFlagHit(
+        rule_id=rule.id,
+        rule_name=rule.name,
+        matched_phrase=f"probe answer: {reply[:PROBE_ANSWER_MAX_CHARS]}",
+        message_key=rule.message,
+        turn=state.get("turn_count", 0),
+    )
+
+
 def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
     """Run rule_engine.match_rules over all patient text + the extracted history.
 
     Pure Python, no LLM. `flags` = this turn's hits (full and partial). On a full hit:
     status=URGENT, each full hit written to red_flag_audit, and the case pinned in
     intake_queue. Partial hits only make ask_followup send probe questions.
+    If the patient is answering a probe question, a "yes" or "unclear" reply is a FULL
+    hit for that rule (see probe_answer_hit); match_rules still runs on all text.
     Writes: `flags`, maybe `status`.
     """
     ruleset = get_ruleset()
@@ -249,6 +296,11 @@ def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
     hits = rule_engine.match_rules(
         text, state.get("patient_history"), ruleset, state.get("turn_count", 0)
     )
+    probe_hit = probe_answer_hit(state)
+    if probe_hit is not None and not any(
+        h.rule_id == probe_hit.rule_id and not h.partial for h in hits
+    ):
+        hits = [h for h in hits if h.rule_id != probe_hit.rule_id] + [probe_hit]
     full = [h for h in hits if not h.partial]
     if not full:
         return {"flags": hits}

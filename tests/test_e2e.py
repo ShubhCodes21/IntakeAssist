@@ -256,6 +256,71 @@ def test_chest_pain_probes_then_intake_to_summary(app, writes):
     assert f"Assistant: {probes.en[0]}" in transcript and "Patient: No" in transcript
 
 
+def chest_then(app, config, first, *replies, lang="en"):
+    """First message (chest pain) then replies; returns the last result."""
+    r = say(app, config, first)
+    assert last_ai(r) == getattr(get_ruleset().rules[0].probe_questions, lang)[0]
+    for reply in replies:
+        r = say(app, config, reply)
+    return r
+
+
+@pytest.mark.parametrize(
+    ("first", "reply", "lang"),
+    [
+        ("seene me dard hai", "haan", "hinglish"),
+        ("I have chest pain", "pata nahi", "en"),
+        ("I have chest pain", "Yes", "en"),
+        ("सीने में दर्द है", "हाँ", "hi"),
+    ],
+)
+def test_probe_yes_or_unclear_exits(app, writes, first, reply, lang):
+    fake = use(ScriptedLLM([{"chief_complaint": "chest pain"}, {}], []))
+    config = cfg()
+    r = chest_then(app, config, first, reply, lang=lang)
+    assert r["status"] == Status.URGENT
+    assert last_ai(r) == getattr(get_ruleset().messages["emergency"], lang).strip()
+    assert fake.kinds() == ["extract", "extract"]
+    (audit, queue) = writes
+    assert [(h.rule_id, h.matched_phrase) for h in audit[2]] == [(RF01, f"probe answer: {reply}")]
+    assert queue[-2:] == ("urgent", True)
+
+
+def test_probe_no_then_yes_on_second_probe_exits(app, writes):
+    use(ScriptedLLM([{"chief_complaint": "chest pain"}, {}, {}], []))
+    r = chest_then(app, cfg(), "I have chest pain", "No", "yes")
+    assert r["status"] == Status.URGENT
+
+
+def test_probe_no_with_new_red_flag_exits_on_that_rule(app, writes):
+    use(ScriptedLLM([{"chief_complaint": "seene me dard"}, {}], []))
+    r = chest_then(app, cfg(), "seene me dard hai", "nahi par saans nahi aa rahi", lang="hinglish")
+    assert r["status"] == Status.URGENT
+    assert {h.rule_id for h in r["flags"] if not h.partial} == {"RF03_SEVERE_BREATHLESSNESS"}
+    assert [h.rule_id for h in writes[0][2]] == ["RF03_SEVERE_BREATHLESSNESS"]
+
+
+def test_meningitis_probe_yes_exits(app, writes):
+    use(ScriptedLLM([{"chief_complaint": "fever and headache", "age": 30}, {}], []))
+    config = cfg()
+    r1 = say(app, config, "I have fever and headache")
+    rf06 = next(r for r in get_ruleset().rules if r.id == "RF06_MENINGITIS")
+    assert last_ai(r1) == rf06.probe_questions.en[0]
+    r2 = say(app, config, "yes")
+    assert r2["status"] == Status.URGENT
+    assert [h.rule_id for h in writes[0][2]] == ["RF06_MENINGITIS"]
+
+
+def test_yes_to_an_ordinary_question_after_probes_does_not_exit(app, writes):
+    use(ScriptedLLM([{"chief_complaint": "chest pain"}, {}, {}, {"age": 45}],
+                    ["How old are you?", "Any illnesses, medicines or allergies?"]))  # fmt: skip
+    config = cfg()
+    r = chest_then(app, config, "I have chest pain", "No", "No")
+    assert last_ai(r) == "How old are you?"
+    r = say(app, config, "yes, I am 45")
+    assert r.get("status") != Status.URGENT and writes == []
+
+
 def test_chest_pain_with_sweating_on_a_later_turn_exits(app, writes):
     use(ScriptedLLM([{"chief_complaint": "chest pain"}, {}], []))
     config = cfg()

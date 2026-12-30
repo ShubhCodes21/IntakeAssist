@@ -134,3 +134,67 @@ def test_language_missing_defaults_to_english():
 
 def test_ruleset_path_resolves_from_repo_root():
     assert nodes.get_ruleset().version == "0.3"
+
+
+# --- probe answers (real engine) ----------------------------------------------------
+
+RF01 = "RF01_CARDIAC_CHEST_PAIN"
+
+
+def _probe_state(reply, lang="en", index=0, ai_text=None):
+    rule = next(r for r in get_ruleset().rules if r.id == RF01)
+    question = getattr(rule.probe_questions, lang)[index]
+    return {
+        "messages": [
+            HumanMessage("I have chest pain"),
+            AIMessage(ai_text if ai_text is not None else question),
+            HumanMessage(reply),
+        ],
+        "asked_probes": [f"{RF01}:{i}" for i in range(index + 1)],
+        "language": lang,
+        "turn_count": 2,
+        "patient_id": "SYN-009",
+    }
+
+
+@pytest.mark.parametrize("reply", ["yes", "pata nahi", "hmm"])
+def test_probe_yes_or_unclear_is_a_full_hit(writes, reply):
+    out = red_flag_check(_probe_state(reply), CONFIG)
+    assert out["status"] == Status.URGENT
+    (hit,) = out["flags"]
+    assert (hit.rule_id, hit.partial, hit.message_key) == (RF01, False, "emergency")
+    assert hit.matched_phrase == f"probe answer: {reply}" and hit.turn == 2
+    assert writes[0] == ("audit", ("thread-123", [hit], "0.3"))
+    assert writes[1] == ("queue", ("thread-123", "SYN-009", "urgent"), {"pinned": True})
+
+
+def test_probe_no_keeps_the_partial_hit(writes):
+    out = red_flag_check(_probe_state("No"), CONFIG)
+    assert [(h.rule_id, h.partial) for h in out["flags"]] == [(RF01, True)]
+    assert "status" not in out and writes == []
+
+
+def test_second_probe_and_other_language_question_are_recognised(writes):
+    # asked in Hindi, the language now detected as hinglish: still that probe
+    state = _probe_state("haan", lang="hi", index=1)
+    state["language"] = "hinglish"
+    assert red_flag_check(state, CONFIG)["status"] == Status.URGENT
+
+
+def test_reply_to_a_non_probe_message_is_not_a_probe_answer(writes):
+    # e.g. the probe was asked earlier, but the last bot message is an LLM question
+    out = red_flag_check(_probe_state("yes", ai_text="How old are you?"), CONFIG)
+    assert all(h.partial for h in out["flags"]) and writes == []
+
+
+def test_long_reply_is_truncated_in_matched_phrase(writes):
+    reply = "haan " + "x" * 200
+    (hit,) = red_flag_check(_probe_state(reply), CONFIG)["flags"]
+    assert hit.matched_phrase == f"probe answer: {reply[:80]}"
+
+
+def test_full_hit_from_rules_is_kept_over_probe_hit(writes):
+    # "yes, and I am sweating" completes the RF01 combo itself: one RF01 hit only
+    out = red_flag_check(_probe_state("yes, and I am sweating"), CONFIG)
+    (hit,) = out["flags"]
+    assert hit.rule_id == RF01 and not hit.matched_phrase.startswith("probe answer")
