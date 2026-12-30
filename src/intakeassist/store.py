@@ -63,3 +63,21 @@ def save_doctor_review(thread_id: str, draft: str, final: str, diff: str) -> Non
             """,
             (thread_id, draft, final, diff),
         )
+
+
+def list_queue(limit: int = 100) -> list[dict]:
+    """Queue rows for the doctor: pinned (urgent) first, then oldest first."""
+    from psycopg.rows import dict_row
+
+    limit = max(1, min(int(limit), 500))
+    with _pool().connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """
+            SELECT thread_id, patient_id, status, pinned, created_at, updated_at
+              FROM intake_queue
+             ORDER BY pinned DESC, created_at ASC
+             LIMIT %s
+            """,
+            (limit,),
+        )
+        return cur.fetchall()
