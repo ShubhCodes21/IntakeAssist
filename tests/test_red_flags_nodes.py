@@ -1,4 +1,4 @@
-"""red_flag_check and urgent_exit. match_rules is Shubh's: tests use a fake."""
+"""red_flag_check and urgent_exit. Most tests fake match_rules; one uses the real one."""
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
@@ -92,10 +92,15 @@ def test_only_full_hits_are_audited(monkeypatch, writes):
     assert writes[0][1][1] == [full]
 
 
-def test_stub_rule_engine_still_raises(writes):
-    # Until Shubh writes match_rules, the node surfaces that instead of hiding it.
-    with pytest.raises(NotImplementedError):
-        red_flag_check(STATE, CONFIG)
+def test_calls_the_real_engine_stroke_is_full_hit(writes):
+    # No fake: the real match_rules on a family-reported stroke (Hinglish).
+    out = red_flag_check(STATE, CONFIG)
+    assert out["status"] == Status.URGENT
+    (hit,) = out["flags"]
+    assert hit.rule_id == "RF02_STROKE_FAST" and not hit.partial
+    assert hit.message_key == "emergency" and hit.turn == 2
+    assert writes[0] == ("audit", ("thread-123", [hit], "0.3"))
+    assert writes[1] == ("queue", ("thread-123", "SYN-004", "urgent"), {"pinned": True})
 
 
 # --- urgent_exit -----------------------------------------------------------------
