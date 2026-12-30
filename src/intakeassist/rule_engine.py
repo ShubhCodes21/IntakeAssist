@@ -76,12 +76,13 @@ def _pattern(phrase: str) -> re.Pattern[str] | None:
     p = normalize(phrase)
     if not p:
         return None
+    words = [re.escape(w) for w in p.split(" ")]
+    body = r"\s+(?:[^\s|]+\s+)?".join(words)  # allow one extra word: "seene me halka dard"
     if p[0].isascii():
         # Boundary at the START only: "ulti" must not match inside "consulting",
         # but stems must still match longer words ("saans phool" -> "phool rahi").
-        return re.compile(r"(?<![a-z0-9])" + re.escape(p))
-    return re.compile(re.escape(p))  # Devanagari: plain substring
-
+        return re.compile(r"(?<![a-z0-9])" + body)
+    return re.compile(body)  # Devanagari: plain substring
 
 def _first_match(text: str, group: PhraseSet) -> str | None:
     for phrase in group.all_phrases():
