@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 
 from intakeassist import store
 from intakeassist.state import PatientHistory, RedFlagHit, Status
+from intakeassist.tracing import get_tracer
 
 MAX_MESSAGE_CHARS = 2000
 CLOSED = {Status.URGENT.value, Status.AWAITING_DOCTOR.value, Status.COMPLETED.value}
@@ -126,6 +127,7 @@ def create_app(graph_factory: Callable[[], Iterator[Any]] = _default_graph) -> F
         try:
             yield
         finally:
+            get_tracer().shutdown()  # sends any buffered traces
             next(factory, None)
 
     app = FastAPI(title="IntakeAssist", version="0.1.0", lifespan=lifespan)
@@ -176,9 +178,14 @@ def create_app(graph_factory: Callable[[], Iterator[Any]] = _default_graph) -> F
             raise HTTPException(422, "empty message")
 
         before = len(snap.values.get("messages", []))
-        result = graph(request).invoke({"messages": [HumanMessage(text)]}, config(thread_id))
-        new = result.get("messages", [])[before + 1 :]
-        reply = next((m.text for m in reversed(new) if isinstance(m, AIMessage)), None)
+        patient_id = snap.values.get("patient_id")
+        with get_tracer().run(
+            thread_id, name="patient-turn", patient_id=patient_id, input={"text": text}
+        ) as run:
+            result = graph(request).invoke({"messages": [HumanMessage(text)]}, config(thread_id))
+            new = result.get("messages", [])[before + 1 :]
+            reply = next((m.text for m in reversed(new) if isinstance(m, AIMessage)), None)
+            run.update(output={"reply": reply, "status": str(result.get("status", ""))})
         return Reply(
             thread_id=thread_id,
             reply=reply,
@@ -222,9 +229,14 @@ def create_app(graph_factory: Callable[[], Iterator[Any]] = _default_graph) -> F
         snap = snapshot(request, thread_id)
         if not awaiting_review(snap):
             raise HTTPException(409, "session is not waiting for a doctor review")
-        result = graph(request).invoke(
-            Command(resume={"final_summary": body.final_summary}), config(thread_id)
-        )
+        with get_tracer().run(
+            thread_id, name="doctor-review", patient_id=snap.values.get("patient_id"),
+            input={"edited": bool(body.final_summary.strip())},
+        ) as run:  # fmt: skip
+            result = graph(request).invoke(
+                Command(resume={"final_summary": body.final_summary}), config(thread_id)
+            )
+            run.update(output={"status": str(result["status"])})
         return ReviewResult(
             thread_id=thread_id,
             status=str(result["status"]),

@@ -21,8 +21,25 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from intakeassist.config import get_settings
+from intakeassist.tracing import get_tracer
 
 log = logging.getLogger(__name__)
+
+# USD per million tokens (input, output), from Anthropic's pricing page on 30 Dec 2026
+# (Haiku 5.5: prompts up to 100k tokens, which covers every call here).
+PRICES: dict[str, tuple[float, float]] = {
+    "claude-haiku-5-5": (0.10, 0.50),
+    "claude-sonnet-5-5": (2.00, 10.00),
+}
+
+
+class CacheMiss(RuntimeError):
+    """cache_only=True and the request is not in .cache/llm (no API call was made)."""
+
+
+def cost_usd(model: str, input_tokens: int, output_tokens: int) -> dict[str, float]:
+    p_in, p_out = PRICES.get(model, (0.0, 0.0))
+    return {"input": input_tokens * p_in / 1e6, "output": output_tokens * p_out / 1e6}
 
 
 class LLM(Protocol):
@@ -41,9 +58,12 @@ class LLM(Protocol):
 
 
 class CachedAnthropic:
-    def __init__(self, client: Any | None = None, cache_dir: Path | None = None) -> None:
+    def __init__(
+        self, client: Any | None = None, cache_dir: Path | None = None, cache_only: bool = False
+    ) -> None:
         self._client = client
         self.cache_dir = Path(cache_dir or get_settings().llm_cache_dir)
+        self.cache_only = cache_only  # replay: never call the API
 
     def _anthropic(self) -> Any:
         if self._client is None:
@@ -83,19 +103,39 @@ class CachedAnthropic:
             json.dumps(request, sort_keys=True, ensure_ascii=False).encode("utf-8")
         ).hexdigest()
         path = self.cache_dir / f"{key}.json"
-        if path.exists():
-            return json.loads(path.read_text(encoding="utf-8"))
+        params: dict[str, Any] = {"max_tokens": max_tokens}
+        if thinking:
+            params["thinking"] = str(thinking.get("type"))
+        if output_config and "effort" in output_config:
+            params["effort"] = str(output_config["effort"])
 
-        response = self._anthropic().messages.create(**request)
-        data = response.model_dump(mode="json", exclude_none=True)
-        usage = data.get("usage", {})
-        log.info(
-            "LLM call model=%s input_tokens=%s output_tokens=%s",
-            model,
-            usage.get("input_tokens"),
-            usage.get("output_tokens"),
-        )
-        self._write(path, data)
+        with get_tracer().generation(
+            "anthropic.messages.create",
+            model=model,
+            input={"system": system, "messages": messages},
+            model_parameters=params,
+        ) as gen:
+            cached = path.exists()
+            if cached:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            elif self.cache_only:
+                raise CacheMiss(f"not in {self.cache_dir}: {key[:12]}")
+            else:
+                response = self._anthropic().messages.create(**request)
+                data = response.model_dump(mode="json", exclude_none=True)
+                self._write(path, data)
+            usage = data.get("usage", {})
+            tin, tout = usage.get("input_tokens", 0), usage.get("output_tokens", 0)
+            if not cached:
+                log.info("LLM call model=%s input_tokens=%s output_tokens=%s", model, tin, tout)
+            # A cache hit costs nothing; its tokens are what the original call used.
+            cost = {"input": 0.0, "output": 0.0} if cached else cost_usd(model, tin, tout)
+            gen.update(
+                output=data.get("content"),
+                usage_details={"input": tin, "output": tout},
+                cost_details=cost,
+                metadata={"cached": cached, "stop_reason": data.get("stop_reason")},
+            )
         return data
 
     def _write(self, path: Path, data: dict[str, Any]) -> None:

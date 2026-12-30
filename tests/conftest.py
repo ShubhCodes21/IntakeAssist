@@ -7,12 +7,20 @@ from typing import Any
 
 import pytest
 
-from intakeassist import llm
+from intakeassist import llm, tracing
 
 
 class _NoRealLLM:
     def create(self, **kwargs: Any) -> dict[str, Any]:
         raise AssertionError("a test tried to call the real LLM; use the fake_llm fixture")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_tracing():
+    """Never send traces to Langfuse from tests, even when .env has keys."""
+    tracing.set_tracer(tracing.NoopTracer())
+    yield
+    tracing.set_tracer(tracing.NoopTracer())
 
 
 @pytest.fixture(autouse=True)

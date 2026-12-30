@@ -19,6 +19,7 @@ Prompts live in prompts.py.
 from __future__ import annotations
 
 import difflib
+import inspect
 import json
 import logging
 import uuid
@@ -28,6 +29,7 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
+from langgraph.errors import GraphInterrupt
 from langgraph.types import interrupt
 
 from intakeassist import prompts, rule_engine, store
@@ -55,6 +57,7 @@ from intakeassist.tools import (
     call_tool,
     normalize_medication,
 )
+from intakeassist.tracing import get_tracer
 
 LIST_FIELDS = ("associated_symptoms", "conditions", "medications", "allergies", "vaccinations")
 TEXT_FIELDS = ("chief_complaint", "onset", "duration", "location")
@@ -114,6 +117,61 @@ def _transcript(messages: list[AnyMessage]) -> str:
     return "\n".join(lines)
 
 
+# --- tracing ------------------------------------------------------------------------
+
+
+def _span_input(state: IntakeState) -> dict[str, Any]:
+    return {k: state.get(k) for k in ("turn_count", "language", "status") if k in state}
+
+
+def _jsonable(value: Any) -> Any:
+    if isinstance(value, list):
+        return [_jsonable(v) for v in value]
+    if isinstance(value, AIMessage | HumanMessage):
+        return value.text
+    if hasattr(value, "model_dump"):
+        return value.model_dump(exclude_none=True)
+    return value
+
+
+def _span_output(update: dict[str, Any]) -> dict[str, Any]:
+    out = {}
+    for key, value in update.items():
+        out[key] = _jsonable(value)
+    return out
+
+
+def traced_node(fn):
+    """Run a node inside a Langfuse span named after it (no-op without keys).
+
+    The wrapper always accepts `config` (LangGraph passes it) and forwards it only to
+    nodes that take it. interrupt() is not an error: the span records that the
+    graph is waiting for the doctor, then the interrupt is re-raised.
+    """
+    takes_config = "config" in inspect.signature(fn).parameters
+
+    def node(state: IntakeState, config: RunnableConfig = None) -> dict:  # type: ignore[assignment]
+        pending: GraphInterrupt | None = None
+        with get_tracer().span(fn.__name__, input=_span_input(state)) as span:
+            try:
+                update = fn(state, config) if takes_config else fn(state)
+            except GraphInterrupt as exc:
+                span.update(output={"interrupt": "waiting for the doctor's review"})
+                pending = exc
+            else:
+                span.update(output=_span_output(update))
+        if pending is not None:
+            raise pending
+        return update
+
+    node.__name__ = node.__qualname__ = fn.__name__
+    node.__doc__ = fn.__doc__
+    node.__module__ = fn.__module__
+    node.untraced = fn  # type: ignore[attr-defined]
+    return node
+
+
+@traced_node
 def detect_language(state: IntakeState) -> dict:
     """Classify the latest patient message as en / hi / hinglish. No LLM.
 
@@ -222,6 +280,7 @@ def merge_history(old: PatientHistory | None, new: dict[str, Any]) -> PatientHis
     return PatientHistory(**data)
 
 
+@traced_node
 def extract(state: IntakeState) -> dict:
     """Update PatientHistory from the whole conversation (Haiku, forced tool call).
 
@@ -299,6 +358,7 @@ def probe_answer_hit(state: IntakeState) -> RedFlagHit | None:
     )
 
 
+@traced_node
 def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
     """Run rule_engine.match_rules over all patient text + the extracted history.
 
@@ -333,6 +393,7 @@ def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
     return {"flags": hits, "status": Status.URGENT}
 
 
+@traced_node
 def urgent_exit(state: IntakeState) -> dict:
     """Send the FIXED message from rules.yaml `messages[<key>][language]`. No LLM.
 
@@ -388,6 +449,7 @@ def topics_to_ask(state: IntakeState) -> list[str]:
     return [*optional_missing(history), "anything_else"]
 
 
+@traced_node
 def ask_followup(state: IntakeState) -> dict:
     """Ask the next question, in the patient's language.
 
@@ -507,6 +569,7 @@ def classify_advice(text: str) -> bool:
     return not response_text(response).strip().upper().startswith("NO")
 
 
+@traced_node
 def output_guard(state: IntakeState) -> dict:
     """Block diagnosis, medicine names, doses and advice in the outgoing message.
 
@@ -582,6 +645,7 @@ def flags_text(flags: list[RedFlagHit], asked_probes: list[str]) -> str:
     return "\n".join(lines)
 
 
+@traced_node
 def summarize(state: IntakeState, config: RunnableConfig) -> dict:
     """Draft summary for the doctor, in English.
 
@@ -636,6 +700,7 @@ def summarize(state: IntakeState, config: RunnableConfig) -> dict:
     }
 
 
+@traced_node
 def doctor_review(state: IntakeState, config: RunnableConfig) -> dict:
     """Human-in-the-loop: interrupt() with the draft; the resume value is the final text.
 

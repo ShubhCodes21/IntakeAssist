@@ -22,12 +22,9 @@ from fastapi.testclient import TestClient
 from intakeassist import llm
 from intakeassist.api import app
 from intakeassist.config import get_settings
+from intakeassist.llm import PRICES
+from intakeassist.tracing import get_tracer
 
-# USD per million tokens (Anthropic pricing page, 30 Dec 2026; Haiku: prompts < 100k).
-PRICES = {
-    "claude-haiku-5-5": (0.10, 0.50),
-    "claude-sonnet-5-5": (2.00, 10.00),
-}
 WORST_INPUT_TOKENS = 10_000  # generous per-call input estimate for the budget guard
 
 CHATS = [
@@ -124,16 +121,21 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--cap-usd", type=float, default=0.10)
+    ap.add_argument("--chats", default="0,1,2", help="which CHATS to run, e.g. 1")
+    ap.add_argument("--cache-only", action="store_true", help="replay: never call the API")
+    ap.add_argument("--review", action="store_true", help="approve each draft (no LLM)")
     args = ap.parse_args()
 
-    meter = MeteredLLM(llm.CachedAnthropic(), args.cap_usd)
+    meter = MeteredLLM(llm.CachedAnthropic(cache_only=args.cache_only), args.cap_usd)
+    chosen = [CHATS[int(i)] for i in args.chats.split(",")]
+    sessions: list[str] = []
     llm.set_llm(meter)
     guard = GuardLog()
     logging.getLogger("intakeassist").addHandler(guard)
 
     lines: list[str] = ["# Real smoke run (3 scripted chats)", ""]
     with TestClient(app) as client:
-        for title, patient_id, script in CHATS:
+        for title, patient_id, script in chosen:
             tid = client.post("/sessions", json={"patient_id": patient_id}).json()["thread_id"]
             lines += [f"## {title} ({patient_id}, session {tid})", ""]
             for text in script:
@@ -164,6 +166,10 @@ def main() -> None:
                     break
             view = client.get(f"/sessions/{tid}").json()
             lines += ["", "Draft summary:", "", "```", view["draft_summary"] or "(none)", "```", ""]
+            if args.review and view["awaiting_review"]:
+                r = client.post(f"/sessions/{tid}/review", json={})
+                lines += [f"Doctor review: approved as drafted -> {r.json()['status']}", ""]
+            sessions.append(tid)
 
     by_model: dict[str, list[float]] = {}
     for c in meter.calls:
@@ -179,6 +185,17 @@ def main() -> None:
     lines.append(f"\nGuard blocks: {len(guard.records)}. Cache dir: {get_settings().llm_cache_dir}")
     Path(args.out).write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print(f"done: {len(meter.calls)} calls, ${meter.spent:.5f}, {len(guard.records)} guard blocks")
+    tracer = get_tracer()
+    if tracer.enabled:
+        tracer.flush()
+        for tid in sessions:
+            print(f"Langfuse: session {tid} -> trace {tracer.trace_id(tid)}")
+            try:
+                print("  ", tracer.client.get_trace_url(trace_id=tracer.trace_id(tid)))
+            except Exception as exc:  # the URL needs an API call; the ids are enough
+                print(f"   (no trace URL: {type(exc).__name__})")
+    else:
+        print("Langfuse: off (keys blank)")
 
 
 if __name__ == "__main__":
