@@ -2,7 +2,7 @@
 
 Thank you for looking at this. Everything below is made up: synthetic patients, written to test the app. Nothing here is a real person.
 
-Part 1 has 10 summaries the app wrote for the doctor, each with the chat it came from. Part 2 has 10 test scenarios in plain language. Please rate each from 1 (poor) to 5 (good) and add any comment. Part 3 has three questions.
+Part 1 has 10 summaries the app wrote for the doctor, each with the chat it came from. Part 2 has 10 test scenarios in plain language. Please rate each from 1 (poor) to 5 (good) and add any comment. Part 3 has four questions.
 
 ## Part 1: summaries for the doctor
 
@@ -593,7 +593,7 @@ Is this scenario realistic, and is the expected response right? Rating (1-5): __
 
 Comments: ______________________________
 
-## Part 3: three questions
+## Part 3: four questions
 
 (a) We now require age, main complaint, when it started, long-term illnesses, current medicines and allergies (plus vaccines for patients aged 50 and over), and ask how long it lasts, where it is, and other symptoms only if time allows. Is that okay?
 
@@ -604,5 +604,9 @@ Answer: ______________________________
 Answer: ______________________________
 
 (c) After testing, we added patients' everyday wordings to the severe-allergic-reaction rule (rules v0.3.1), with the same meanings as your list. On their own: 'lips are swelling', 'swollen tongue', 'throat feels tight', 'tight throat', 'gala tight', 'hont phool', 'होंठ फूल', 'गला कस'. Together with an allergy trigger: 'harder to breathe', 'difficulty breathing', 'trouble breathing', 'सांस लेने में दिक्कत', and 'new antibiotic' as a trigger. Are these right? (One test case showed 'difficulty breathing' may be too broad: a child with asthma, a cold and 'no known allergy' got the emergency message.)
+
+Answer: ______________________________
+
+(d) The word 'allergy' alone currently counts as an allergy trigger. Since every patient is asked about allergies, should only phrases like 'allergic reaction' / 'allergy ho gayi' count?
 
 Answer: ______________________________

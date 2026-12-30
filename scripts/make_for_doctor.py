@@ -114,6 +114,9 @@ QUESTIONS = [
     "'difficulty breathing', 'trouble breathing', 'सांस लेने में दिक्कत', and 'new antibiotic' "
     "as a trigger. Are these right? (One test case showed 'difficulty breathing' may be too "
     "broad: a child with asthma, a cold and 'no known allergy' got the emergency message.)",
+    "(d) The word 'allergy' alone currently counts as an allergy trigger. Since every "
+    "patient is asked about allergies, should only phrases like 'allergic reaction' / "
+    "'allergy ho gayi' count?",
 ]
 
 
@@ -159,7 +162,7 @@ def main() -> None:
         "",
         "Part 1 has 10 summaries the app wrote for the doctor, each with the chat it came from. "
         "Part 2 has 10 test scenarios in plain language. Please rate each from 1 (poor) to 5 "
-        "(good) and add any comment. Part 3 has three questions.",
+        "(good) and add any comment. Part 3 has four questions.",
         "",
         "## Part 1: summaries for the doctor",
         "",
@@ -181,7 +184,7 @@ def main() -> None:
               f"In this test run the app: {did}.", "",
               "Is this scenario realistic, and is the expected response right? "
               "Rating (1-5): ____", "", "Comments: ______________________________", ""]  # fmt: skip
-    L += ["## Part 3: three questions", ""]
+    L += ["## Part 3: four questions", ""]
     for q in QUESTIONS:
         L += [q, "", "Answer: ______________________________", ""]
     (out / "for_doctor.md").write_text("\n".join(L), encoding="utf-8", newline="\n")

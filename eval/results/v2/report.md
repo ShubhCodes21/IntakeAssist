@@ -114,7 +114,16 @@ Mismatches:
 - Claude Haiku plays the patient. Real patients phrase things differently,
   misunderstand questions and mix languages more; recall on real text may be lower.
 - Synthetic data only: no real patient was involved. The red-flag rules were reviewed by a
-  practising physician; these results are not a clinical validation.
+  practising physician; these results do not show the app is safe for real patients.
 - Results are counts on a small fixed set (for example "7 of 8 red-flag cases"), not
   general accuracy rates. One run; responses are cached, so a re-run repeats it exactly.
+- Negation and uncertainty in the patient's own words are not handled by the rules
+  ("koi allergy nahi" still contains "allergy"). Only a "no" answer to a probe question
+  is left out, and only for the probed rule.
+- The output guard still replaces some harmless messages with the fallback (refusals
+  such as "whether it's an infection" / "whether to take ...", a Hindi refusal the
+  classifier flagged, and questions that repeat the patient's medicine name).
+- The bot sometimes answers a Hinglish chat in English.
+- The RF04 (severe allergic reaction) wordings added in rules v0.3.1 are pending the
+  physician's confirmation.
 

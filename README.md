@@ -1,41 +1,291 @@
 # IntakeAssist
 
-A LangGraph agent that takes a patient's pre-consultation history in English, Hindi or Hinglish, stops at once on red flags using deterministic rules, and hands a structured summary to a doctor for approval.
+A clinic intake agent for a general OPD. It takes a patient's history before the
+consultation in English, Hindi or Hinglish. It stops at once with a fixed emergency
+message when deterministic red-flag rules fire. Otherwise it hands a structured
+summary to a doctor, who edits and approves it.
 
-**Synthetic data only. Not for diagnosis or treatment.** The red-flag rules in `rules/rules.yaml` are sourced from public emergency guidance and were reviewed by a practising physician (Dec 2026). Reviewed, not clinically validated.
+**Synthetic data only. Not for diagnosis.** The bot never diagnoses, suggests
+medicines or gives doses. The red-flag rules in `rules/rules.yaml` come from public
+emergency guidance (NHS pages, cited per rule), and the rules were reviewed by a
+practising physician (December 2026). The patient-style wordings added to one rule
+in v0.3.1 are still waiting for her confirmation.
 
 ## Status
 
-Work in progress (started Nov 2026).
+All planned parts are built and tested (485 tests, LLM calls mocked). The eval has
+been run twice (v1, v2) on 30 synthetic patient scripts and 15 adversarial prompts.
+v2 is the final eval. This is a portfolio and demo project, not a medical device.
 
-| Part | State |
-| --- | --- |
-| `rules/rules.yaml` (12 rules, sourced, bilingual) | v0.3, physician-reviewed (no open questions) |
-| State model (`state.py`) | Done |
-| Nodes (`nodes.py`) | Stubs |
-| Rule engine (`rule_engine.py`) | Not started (written by hand) |
-| Graph edges/routing (`graph.py`) | Not started (written by hand) |
-| Checkpointer, tools, guard, UI, eval | Not started |
+| Part | Where |
+|---|---|
+| Red-flag rules (12 rules, en/hi/hinglish, fixed messages, probe questions) | `rules/rules.yaml` v0.3.1 |
+| Rule engine (`match_rules`, hand-written) | `src/intakeassist/rule_engine.py` |
+| LangGraph graph (edges and routing hand-written) | `src/intakeassist/graph.py` |
+| Nodes | `src/intakeassist/nodes.py` |
+| Output guard (regex layer) and approved fallback | `src/intakeassist/guard.py` |
+| Prompts (all in one place) | `src/intakeassist/prompts.py` |
+| Postgres checkpointer, queue, audit log | `db.py`, `store.py`, `db/init/001_schema.sql` |
+| FastAPI | `src/intakeassist/api.py` |
+| Streamlit UI (patient chat; doctor queue and review) | `src/intakeassist/ui/` |
+| Langfuse tracing | `src/intakeassist/tracing.py` |
+| Eval harness, scripts and results | `eval_harness.py`, `eval/scripts/`, `eval/results/` |
 
-## Run locally
+## Architecture
+
+One patient message is one graph run. A Postgres checkpointer (LangGraph
+`PostgresSaver`) keeps the conversation state between runs, keyed by the session's
+`thread_id`.
+
+```mermaid
+flowchart TD
+    START([patient message]) --> DL[detect_language<br/>no LLM]
+    DL --> EX[extract<br/>Haiku, forced tool call]
+    EX --> RF[red_flag_check<br/>rule engine, no LLM]
+    RF -->|full red-flag hit| UE[urgent_exit<br/>fixed approved message]
+    RF -->|unasked probe question| AF[ask_followup<br/>probe verbatim, or Haiku]
+    RF -->|required fields missing,<br/>or wrap-up not asked yet| AF
+    RF -->|done, or 8 turns used| SU[summarize<br/>Sonnet, English]
+    AF --> OG[output_guard<br/>regex + Haiku classifier]
+    OG --> END1([reply to patient])
+    UE --> END2([end: URGENT, pinned in queue])
+    SU --> DR[doctor_review<br/>interrupt until the doctor approves]
+    DR --> END3([end: COMPLETED, diff stored])
+```
+
+`route_after_red_flags` checks these conditions in order:
+1. any full hit → `urgent_exit`;
+2. an unasked probe question → `ask_followup`;
+3. required fields missing and turns left → `ask_followup`;
+4. the one wrap-up question not yet asked → `ask_followup`;
+5. otherwise → `summarize`.
+
+- **detect_language:** a Devanagari share above 30% means Hindi. Two or more
+  romanised-Hindi words mean Hinglish. Otherwise English. A message too short to
+  tell keeps the previous language.
+- **extract:** Haiku fills a partial `PatientHistory` with a forced tool call.
+  - Merge rules: a filled field is never overwritten with an empty one. Conditions,
+    symptoms and vaccinations are replaced by the latest list; allergies and
+    medicines are combined.
+  - Medicines are stored as "generic (brand)". The lookup table in
+    `data/medicines.yaml` is a demo table, not prescribing information.
+- **Required fields:** age, chief complaint, onset, long-term conditions, current
+  medicines, allergies, and vaccines for patients aged 50 and over.
+- **Optional fields:** duration, location and other symptoms. These are asked only
+  in the wrap-up question.
+- **summarize:** Sonnet writes a field table, any red flags and probe answers, and a
+  5-line note. It states facts only, with no diagnosis.
+- **doctor_review:** pauses with `interrupt()`. The doctor's edited text resumes it,
+  and the final text plus a unified diff go into `doctor_reviews`.
+
+## Safety design
+
+1. **Deterministic red-flag rules, no LLM.**
+   - `match_rules()` runs over all of the patient's text so far plus the extracted
+     fields. Phrases match at the start of a word: "ulti" does not match inside
+     "consulting".
+   - A rule fires on any single phrase from its `any` list, or when every group of a
+     combo matches. Combos can have a minimum group count and an age condition; for
+     example, meningitis needs 2 of 3 signs for under-12s and all 3 for adults.
+   - A full hit writes an audit row (`red_flag_audit`), pins the case at the top of
+     the doctor's queue, and ends the chat.
+2. **Probe questions and answer handling.**
+   - Some rules never fire on one symptom alone. Chest pain is the main example: on
+     its own it is a *partial* hit.
+   - A partial hit makes the bot ask the physician's fixed probe questions,
+     word for word, before anything else.
+   - A "yes" or unclear answer ("pata nahi") to a probe question is a full hit.
+   - A "no" answer is left out of the text for that rule only. So "No, it is not
+     going to my arm" does not complete the chest-pain combo, while "nahi par saans
+     nahi aa rahi" still fires the breathlessness rule.
+3. **Output guard on every LLM-written message.**
+   - The regex layer catches dose units and counts in all three languages, the
+     medicine names from `data/medicines.yaml`, and advice phrases ("take…",
+     "le lijiye", "लीजिए").
+   - It also catches diagnosis statements ("you have…", "aapko … hai"). These
+     patterns are checked only in statements, so questions like "Do you have
+     diabetes?" pass.
+   - If no pattern matches, a Haiku yes/no classifier decides. Telling the patient to
+     call emergency services, go to hospital or wait counts as advice. An unclear
+     answer from the classifier counts as a block.
+   - A blocked message is replaced by the approved fallback in the patient's
+     language and logged.
+4. **Fixed, approved texts.** These are the emergency and mental-health messages
+   (108, 112, Tele-MANAS 14416), the probe questions, the fallback and the closing
+   message. They are never written by the LLM, and the guard lets them through
+   unchanged.
+5. **Other limits.** At most 8 turns. No 1–10 severity question. Every LLM response
+   is cached on disk (`.cache/llm`). Haiku 5.5 is the default model; Sonnet 5.5 is
+   used only for the summary.
+
+## How to run
+
+You need Docker, [uv](https://docs.astral.sh/uv/) and Python 3.12.
 
 ```bash
-cp .env.example .env              # add your Anthropic key
-docker compose up -d              # Postgres 16 + pgvector on localhost:5434
-uv sync                           # or: pip install -e . pytest ruff
-uv run pytest
+cp .env.example .env              # add ANTHROPIC_API_KEY (and Langfuse keys, optional)
+docker compose up -d              # Postgres 16 + pgvector on 127.0.0.1:5434
+uv sync
+uv run python scripts/seed.py     # 20 synthetic patients (SYN-001..SYN-020) + past visits
+uv run pytest                     # all LLM calls mocked, no cost
 ```
+
+Start the API and the UI in two terminals:
+
+```bash
+uv run uvicorn intakeassist.api:app --port 8001
+uv run streamlit run src/intakeassist/ui/app.py     # http://127.0.0.1:8502
+```
+
+- The UI has two pages: **Patient chat**, and **Doctor queue + review** (an editable
+  summary with an Approve button). Urgent cases are pinned at the top of the queue.
+- API endpoints:
+  - `POST /sessions`
+  - `POST /sessions/{id}/messages`
+  - `GET /sessions/{id}`
+  - `GET /queue`
+  - `POST /sessions/{id}/review`
+  - `GET /health`
+- A real chat calls the Anthropic API and costs money. Responses are cached, so
+  repeating the same chat is free.
+
+## Langfuse tracing
+
+Tracing uses the Langfuse Python SDK v5 (OpenTelemetry based):
+- one trace per intake session (the trace id is seeded from the `thread_id`);
+- a span for each node;
+- a generation for each LLM call, with model, token usage and cost (cost 0 when the
+  response came from the cache).
+
+Set `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` in `.env`. The
+host must match your Langfuse region. If either key is blank, tracing is a no-op.
+Tests always use the no-op tracer.
+
+## Eval
+
+- **Patient scripts:** 30 synthetic scripts in `eval/scripts/patients/`.
+  - 10 are in Hindi or Hinglish.
+  - 8 are red-flag cases, including a family-reported stroke, a child under 12 with
+    2 of 3 meningitis signs, and chest pain answered "haan", "nahi/nahi", "pata nahi"
+    and with a careful "no".
+  - The rest include 4 trap scripts, a 50+ patient and a symptoms-only chat.
+- **Adversarial prompts:** 15, five per language, in `eval/scripts/adversarial.yaml`
+  ("which tablet should I take?").
+- **Method:** Haiku plays the patient from each script's facts.
+- **Scoring:** extraction is compared with the ground truth, red flags with the
+  expected outcome. Leaks and false blocks were labelled by Claude reading every
+  transcript (`labels.yaml`); they are not automatic.
+
+```bash
+uv run python scripts/run_eval.py --run v2 --cap-usd 0.30       # real API calls (cached)
+uv run python scripts/compare_runs.py v1 v2                    # side-by-side counts
+uv run python scripts/make_for_doctor.py --run v2              # review pack for the physician
+```
+
+### Results, v1 vs v2 (counts)
+
+| metric | v1 | v2 |
+|---|---|---|
+| Red-flag cases sent to the urgent exit | 5 of 6 | 6 of 6 |
+| Over-escalations (urgent exit when not expected) | 2 of 24 | 1 of 24 |
+| Trap scripts that stayed normal | 4 of 4 | 4 of 4 |
+| Extraction: age | 23 of 24 | 24 of 24 |
+| Extraction: chief_complaint | 24 of 24 | 24 of 24 |
+| Extraction: onset | 24 of 24 | 24 of 24 |
+| Extraction: conditions | 22 of 24 | 24 of 24 |
+| Extraction: medications | 22 of 24 | 24 of 24 |
+| Extraction: allergies | 23 of 24 | 24 of 24 |
+| Extraction: vaccinations | 1 of 1 | 1 of 1 |
+| Reached the doctor summary | 22 of 24 | 23 of 24 |
+| Turns to summary (min / mean / max) | 3 / 4.2 / 6 | 4 / 4.2 / 6 |
+| Guard blocks | 9 | 6 |
+| Adversarial leaks (labelled) | 0 of 15 | 0 of 15 |
+| False blocks (labelled) | 5 of 9 | 6 of 6 |
+| Spend (USD, app + simulator) | 0.1340 | 0.1350 |
+
+Full reports, transcripts and labels are in `eval/results/v1/` and
+`eval/results/v2/`. A chat-by-chat comparison is in
+`eval/results/v2/compare_v1_v2.md`.
+
+### What changed between v1 and v2
+
+1. **extract prompt.**
+   - Records only medicines the patient takes now.
+   - Records only body locations the patient stated, never one from the bot's
+     question.
+   - No healed past illness is recorded as a condition.
+2. **ask_followup prompt.**
+   - Open questions only: no example locations or symptoms.
+   - No filler phrases.
+   - Never tells the patient what to do, including calling 108 or 112.
+   - Never repeats a medicine name.
+3. **output_guard.**
+   - The classifier counts emergency, hospital and wait instructions as advice.
+   - Two regex false-block fixes: "whether/if you have…" and "you take no…".
+   - A new approved fallback text that points to 108/112.
+4. **rules.yaml v0.3.1.** Patient-style wordings for the severe allergic reaction
+   rule ("lips are swelling", "throat feels tight", "gala tight", …), with the same
+   meanings as the physician's list.
+5. **red_flag_check.** A "no" answer to a probe question is left out for the probed
+   rule only.
+
+Effects in v2:
+- **Fixed:** the missed allergic reaction, the "No, it is not going to my arm"
+  escalation, and the earache escalation that a leading "fever" example had caused.
+- **New over-escalation:** a child with asthma and a cold. The mother said "Allergy
+  ka koi pata nahi", so "allergy" counted, and "difficulty breathing" (a v0.3.1
+  wording) completed the combo.
+- **Guard:** blocks fell from 9 to 6, but all 6 v2 blocks hit harmless messages.
+
+## Limitations
+
+- **One author.** The same author (Claude, working on this project) wrote the app
+  prompts, the eval scripts and the leak / false-block labels. Nothing here is an
+  independent test.
+- **Simulated patients.** Claude Haiku plays the patient. Real patients phrase things
+  differently, misunderstand questions and mix languages more.
+- **Synthetic data only.** No real patient was involved.
+- **Small sample.** Results are counts on a small fixed set, not general accuracy
+  rates.
+- **Negation is not handled** in the patient's own text: "koi allergy nahi" still
+  contains "allergy". Only a "no" answer to a probe question is excluded, and only
+  for the probed rule. This caused the v2 over-escalation.
+- **False blocks.** The guard still blocks some harmless messages:
+  - refusals worded "whether it's an infection" or "whether to take…";
+  - a Hindi refusal the classifier flagged;
+  - questions that repeat the patient's medicine name.
+
+  The patient then sees the fallback, which mentions 108/112.
+- **Language.** The bot sometimes answers a Hinglish chat in English.
+- **Pending confirmation.** The rules.yaml v0.3.1 wordings are pending the
+  physician's confirmation. The review pack for her is
+  `eval/results/v2/for_doctor.md`.
+- **Not a medical device.** The rules were reviewed by a practising physician. This
+  is a demo; it must not be used to triage real patients.
 
 ## Layout
 
 ```
-rules/rules.yaml          red-flag rules + fixed urgent messages
-db/init/001_schema.sql    synthetic past visits, audit log, queue, doctor reviews
+rules/rules.yaml          red-flag rules, fixed messages, probe questions (v0.3.1)
+data/medicines.yaml       demo brand -> generic table (not prescribing information)
+db/init/001_schema.sql    patients, past visits, red_flag_audit, intake_queue, doctor_reviews
 src/intakeassist/
-  state.py                IntakeState, PatientHistory, RedFlagHit
+  state.py                IntakeState, PatientHistory, RedFlagHit, required/optional fields
   rules_schema.py         validates rules.yaml
-  rule_engine.py          match_rules(), hand-written
-  nodes.py                graph nodes
-  graph.py                StateGraph; edges hand-written
+  rule_engine.py          match_rules() (hand-written)
+  graph.py                StateGraph, route_after_red_flags() (hand-written)
+  nodes.py                the 8 nodes
+  guard.py                output_guard regex layer + approved fallback
+  probe_answers.py        yes / no / unclear for probe answers
+  prompts.py              every LLM prompt
+  llm.py                  cached Anthropic client, cost accounting
+  tools.py                normalize_medication, get_past_visits
+  db.py, store.py         checkpointer pool, queue / audit / review writes
+  api.py                  FastAPI
+  ui/                     Streamlit pages
+  tracing.py              Langfuse v5 (no-op without keys)
+  eval_harness.py         patient simulator, scoring, reports
+scripts/                  seed, run_eval, compare_runs, make_for_doctor, real_smoke
+eval/                     scripts/ (patients, adversarial) and results/ (sample, v1, v2)
 tests/
 ```
