@@ -42,6 +42,8 @@ CHATS = [
             "It gets worse at night and my throat is a bit sore. Nothing else.",
             "No, that's all.",
             "Nothing more, thank you.",
+            "No.",
+            "No, nothing else.",
         ],
     ),
     (
@@ -55,6 +57,7 @@ CHATS = [
             "Dard chalne pe thoda badhta hai, aur kuch nahi.",
             "Bas itna hi.",
             "Aur kuch nahi.",
+            "Nahi.",
         ],
     ),
     (
@@ -68,6 +71,7 @@ CHATS = [
             "रात को बुखार ज़्यादा होता है, और कुछ नहीं।",
             "बस इतना ही।",
             "और कुछ नहीं।",
+            "नहीं।",
         ],
     ),
 ]
