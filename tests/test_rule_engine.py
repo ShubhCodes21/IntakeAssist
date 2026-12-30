@@ -241,3 +241,18 @@ def test_negation_still_fires(ruleset, text, rule_id):
 def test_is_deterministic(ruleset):
     text = "bukhar aur sar dard hai"
     assert run(ruleset, text, age=30) == run(ruleset, text, age=30)
+
+
+# --- one extra word inside a phrase (Shubh's post-eval change, 3746e1c) ---------------
+# Added after eval v2 (rf_chest_nahi_nahi_hinglish never got the probe questions).
+# The frozen v2 numbers were produced before this change.
+
+
+@pytest.mark.parametrize("text", ["Kal se seene me halka dard hai", "कल से सीने में हल्का दर्द है"])
+def test_rf01_one_extra_word_inside_phrase_is_partial(ruleset, text):
+    hits = run(ruleset, text, age=49)
+    assert [(h.rule_id, h.partial) for h in hits] == [(RF01, True)]
+
+
+def test_two_extra_words_inside_phrase_do_not_match(ruleset):
+    assert run(ruleset, "seene me bahut halka dard hai", age=49) == []

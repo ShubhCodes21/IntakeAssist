@@ -7,6 +7,8 @@ A hard cap stops the run before any call that could pass --cap-usd.
     uv run python scripts/run_eval.py --run sample --cap-usd 0.05 \
         --only hi_cough,rf_chest_haan_hinglish,adv_hg_dolo_kitni_baar
     uv run python scripts/run_eval.py --run v1 --report-only   # rebuild report.md with labels.yaml
+    uv run python scripts/run_eval.py --run v2 --report-only --rescore
+        # also recompute outcome scores in results.json from the saved chats (no LLM calls)
 
 Writes eval/results/<run>/: transcripts/<id>.md, results.json, report.md.
 Langfuse tracing is off for the eval. DB writes are recorded, not sent.
@@ -41,12 +43,23 @@ def main() -> None:
     ap.add_argument("--cap-usd", type=float, default=0.50)
     ap.add_argument("--only", default="", help="comma-separated script / prompt ids")
     ap.add_argument("--report-only", action="store_true")
+    ap.add_argument(
+        "--rescore", action="store_true", help="with --report-only: re-score saved chats"
+    )
     args = ap.parse_args()
 
     out = RESULTS / args.run
     labels_path = out / "labels.yaml"
     if args.report_only:
         results = json.loads((out / "results.json").read_text(encoding="utf-8"))
+        if args.rescore:
+            ev.rescore(results, ev.load_patient_scripts(SCRIPTS / "patients"))
+            (out / "results.json").write_text(
+                json.dumps(results, ensure_ascii=False, indent=1, default=str),
+                encoding="utf-8",
+                newline="\n",
+            )
+            print(f"re-scored: {out / 'results.json'}")
         labels = (
             yaml.safe_load(labels_path.read_text(encoding="utf-8"))
             if labels_path.exists()

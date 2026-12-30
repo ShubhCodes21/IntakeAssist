@@ -122,12 +122,23 @@ QUESTIONS = [
 
 def outcome_text(p: dict) -> str:
     """What the app did with this scenario in this run, in plain words."""
+    asked = ""
+    if p["score"]["outcome"].get("probes_expected"):
+        n = len(p["asked_probes"])
+        asked = (
+            f"asked {n} of the 2 safety questions, then "
+            if n
+            else (
+                "did NOT ask the safety questions (its wording was not recognised as chest "
+                "pain), then "
+            )
+        )
     if p["status"] == "urgent":
         mh = any(f["message_key"] == "mental_health" and not f["partial"] for f in p["flags"])
-        return "the mental-health message" if mh else "the emergency message"
+        return asked + ("the mental-health message" if mh else "the emergency message")
     if p["status"] == "awaiting_doctor":
-        return "continued the intake and sent the summary"
-    return f"stopped with status {p['status']}"
+        return asked + "continued the intake and sent the summary"
+    return asked + f"stopped with status {p['status']}"
 
 
 def pick_summary_ids(by_id: dict) -> list[str]:

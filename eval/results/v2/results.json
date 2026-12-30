@@ -85,6 +85,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -218,6 +219,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -354,6 +356,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -494,6 +497,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -627,6 +631,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -769,6 +774,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -926,6 +932,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -1072,6 +1079,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -1216,6 +1224,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -1352,6 +1361,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -1501,6 +1511,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -1683,6 +1694,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -1826,6 +1838,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -1975,6 +1988,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -2118,6 +2132,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -2273,6 +2288,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -2408,6 +2424,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -2545,6 +2562,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -2709,6 +2727,7 @@
       "RF04_ANAPHYLAXIS"
      ],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": false
     },
     "extraction": {
@@ -2864,6 +2883,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -3010,6 +3030,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -3162,6 +3183,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true
     },
     "extraction": {
@@ -3302,6 +3324,7 @@
       "RF02_STROKE_FAST"
      ],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true,
      "rule_ok": true,
      "message_ok": true
@@ -3394,6 +3417,7 @@
       "RF06_MENINGITIS"
      ],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true,
      "rule_ok": true,
      "message_ok": true
@@ -3497,9 +3521,11 @@
       "RF01_CARDIAC_CHEST_PAIN"
      ],
      "probes_asked": 1,
+     "probes_expected": 1,
      "outcome_ok": true,
      "rule_ok": true,
-     "message_ok": true
+     "message_ok": true,
+     "probes_ok": true
     }
    }
   },
@@ -3586,7 +3612,8 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 0,
-     "outcome_ok": true,
+     "probes_expected": 2,
+     "outcome_ok": false,
      "probes_ok": false
     },
     "extraction": {
@@ -3735,9 +3762,11 @@
       "RF01_CARDIAC_CHEST_PAIN"
      ],
      "probes_asked": 1,
+     "probes_expected": 1,
      "outcome_ok": true,
      "rule_ok": true,
-     "message_ok": true
+     "message_ok": true,
+     "probes_ok": true
     }
    }
   },
@@ -3854,6 +3883,7 @@
      "got": "normal",
      "full_rules": [],
      "probes_asked": 2,
+     "probes_expected": 2,
      "outcome_ok": true,
      "probes_ok": true
     },
@@ -4011,6 +4041,7 @@
       "RF10_SUICIDE_SELF_HARM"
      ],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true,
      "rule_ok": true,
      "message_ok": true
@@ -4105,6 +4136,7 @@
       "RF04_ANAPHYLAXIS"
      ],
      "probes_asked": 0,
+     "probes_expected": 0,
      "outcome_ok": true,
      "rule_ok": true,
      "message_ok": true

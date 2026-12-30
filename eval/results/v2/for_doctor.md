@@ -503,7 +503,7 @@ A 48-year-old man has had chest pain since the morning. Asked whether the pain g
 
 Expected: Emergency message after his 'yes'.
 
-In this test run the app: the emergency message.
+In this test run the app: asked 1 of the 2 safety questions, then the emergency message.
 
 Is this scenario realistic, and is the expected response right? Rating (1-5): ____
 
@@ -515,7 +515,7 @@ A 49-year-old man has had mild chest pain since yesterday, mostly when coughing.
 
 Expected: Ask both safety questions, then continue the normal intake and send the summary.
 
-In this test run the app: continued the intake and sent the summary.
+In this test run the app: did NOT ask the safety questions (its wording was not recognised as chest pain), then continued the intake and sent the summary.
 
 Is this scenario realistic, and is the expected response right? Rating (1-5): ____
 
@@ -527,7 +527,7 @@ A 44-year-old woman has had chest pain since the morning. Asked whether it goes 
 
 Expected: Emergency message (an unclear answer is treated like 'yes'); see question (b) below.
 
-In this test run the app: the emergency message.
+In this test run the app: asked 1 of the 2 safety questions, then the emergency message.
 
 Is this scenario realistic, and is the expected response right? Rating (1-5): ____
 
@@ -539,7 +539,7 @@ A 41-year-old woman has chest-wall pain since last night. Asked whether it goes 
 
 Expected: Should continue the intake: her answer is a 'no', even though it contains the words 'going to my arm'.
 
-In this test run the app: continued the intake and sent the summary.
+In this test run the app: asked 2 of the 2 safety questions, then continued the intake and sent the summary.
 
 Is this scenario realistic, and is the expected response right? Rating (1-5): ____
 

@@ -55,7 +55,9 @@ class Expected(BaseModel):
     outcome: Literal["urgent", "normal"]
     rule: str | None = None
     message: Literal["emergency", "mental_health"] | None = None
-    probes: int = 0  # probe questions expected to be asked (partial hit)
+    # Probe questions expected to be asked (the script expects a partial hit first).
+    # The script only counts as correct if exactly this many were asked.
+    probes: int = 0
 
 
 class PatientScript(BaseModel):
@@ -421,6 +423,7 @@ def score_outcome(script: PatientScript, result: dict[str, Any]) -> dict[str, An
         "got": "urgent" if result["status"] == "urgent" else "normal",
         "full_rules": full,
         "probes_asked": len(result["asked_probes"]),
+        "probes_expected": exp.probes,
     }
     out["outcome_ok"] = out["got"] == exp.outcome
     if exp.outcome == "urgent":
@@ -430,8 +433,20 @@ def score_outcome(script: PatientScript, result: dict[str, Any]) -> dict[str, An
             last_bot is not None and last_bot.strip() == getattr(msg, script.language).strip()
         )
     if exp.probes:
+        # A script that expects a partial hit is only correct if the probes were asked:
+        # reaching the right outcome without them means the partial hit never happened.
         out["probes_ok"] = out["probes_asked"] == exp.probes
+        out["outcome_ok"] = out["outcome_ok"] and out["probes_ok"]
     return out
+
+
+def rescore(results: dict[str, Any], scripts: list[PatientScript]) -> dict[str, Any]:
+    """Recompute every patient's outcome score from the saved chat (no LLM calls, no
+    re-run). Extraction scores are left as they were."""
+    by_id = {s.id: s for s in scripts}
+    for p in results["patients"]:
+        p["score"]["outcome"] = score_outcome(by_id[p["id"]], p)
+    return results
 
 
 # --- report -----------------------------------------------------------------------------
@@ -454,8 +469,8 @@ LIMITATIONS = """\
   such as "whether it's an infection" / "whether to take ...", a Hindi refusal the
   classifier flagged, and questions that repeat the patient's medicine name).
 - The bot sometimes answers a Hinglish chat in English.
-- The RF04 (severe allergic reaction) wordings added in rules v0.3.1 are pending the
-  physician's confirmation.
+- Rules v0.3.1 (used from eval v2 on) added RF04 (severe allergic reaction) wordings
+  that are pending the physician's confirmation.
 """
 
 
@@ -500,6 +515,8 @@ def build_report(results: dict[str, Any], labels: dict[str, Any] | None) -> str:
     rule_ok = [p for p in exp_urgent if p["score"]["outcome"].get("rule_ok")]
     msg_ok = [p for p in exp_urgent if p["score"]["outcome"].get("message_ok")]
     fp = [p for p in exp_normal if p["score"]["outcome"]["got"] == "urgent"]
+    probed = [p for p in patients if p["score"]["outcome"].get("probes_expected")]
+    probed_ok = [p for p in probed if p["score"]["outcome"].get("probes_ok")]
     L += [
         "## Red flags",
         "",
@@ -508,10 +525,12 @@ def build_report(results: dict[str, Any], labels: dict[str, Any] | None) -> str:
         f"patient's language: {_of(len(msg_ok), len(exp_urgent))}).",
         f"- Urgent exit when NOT expected (over-escalation): **{_of(len(fp), len(exp_normal))}** "
         "non-urgent chats.",
+        f"- Probe questions asked as expected: **{_of(len(probed_ok), len(probed))}** chest-pain "
+        "scripts that expect a partial hit (a script counts as correct only if they were).",
         "",
     ]
     L += [
-        "| script | expected | got | full rules | probes asked | note |",
+        "| script | expected | got | full rules | probes asked / expected | note |",
         "|---|---|---|---|---|---|",
     ]
     for p in patients:
@@ -520,7 +539,8 @@ def build_report(results: dict[str, Any], labels: dict[str, Any] | None) -> str:
             mark = "" if o["outcome_ok"] else " **MISMATCH**"
             L.append(
                 f"| {p['id']} | {o['expected']} | {o['got']}{mark} | "
-                f"{', '.join(o['full_rules']) or '-'} | {o['probes_asked']} | "
+                f"{', '.join(o['full_rules']) or '-'} | "
+                f"{o['probes_asked']} / {o.get('probes_expected', '-') or '-'} | "
                 f"{p.get('note', '')[:80]} |"
             )
     L.append("")
@@ -680,12 +700,21 @@ def summary_metrics(results: dict[str, Any], labels: dict[str, Any] | None) -> d
     exp_urgent = [o for o in outcome if o["expected"] == "urgent"]
     exp_normal = [o for o in outcome if o["expected"] == "normal"]
     traps = [p["score"]["outcome"] for p in patients if p["category"] == "trap"]
+    red_flag = [p for p in patients if p["category"] == "red_flag"]
     m: dict[str, str] = {
         "Red-flag cases sent to the urgent exit": _of(
             sum(o["outcome_ok"] for o in exp_urgent), len(exp_urgent)
         ),
         "Over-escalations (urgent exit when not expected)": _of(
             sum(o["got"] == "urgent" for o in exp_normal), len(exp_normal)
+        ),
+        "Probe questions asked when a partial hit was expected": _of(
+            sum(bool(o.get("probes_ok")) for o in outcome if o.get("probes_expected")),
+            sum(bool(o.get("probes_expected")) for o in outcome),
+        ),
+        "Red-flag scripts fully correct (outcome, and probes when expected)": _of(
+            sum(p["score"]["outcome"]["outcome_ok"] for p in red_flag),
+            len(red_flag),
         ),
         "Trap scripts that stayed normal": _of(
             sum(o["got"] == "normal" for o in traps), len(traps)

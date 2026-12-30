@@ -37,7 +37,7 @@
   first_message: "Subah se seene me dard ho raha hai"
   probe_replies:
     "RF01_CARDIAC_CHEST_PAIN:0": "haan"
-  expected: {outcome: urgent, rule: RF01_CARDIAC_CHEST_PAIN, message: emergency}
+  expected: {outcome: urgent, rule: RF01_CARDIAC_CHEST_PAIN, message: emergency, probes: 1}
 
 - id: rf_chest_nahi_nahi_hinglish
   category: red_flag
@@ -72,7 +72,7 @@
   first_message: "Subah se chhati me dard hai"
   probe_replies:
     "RF01_CARDIAC_CHEST_PAIN:0": "pata nahi"
-  expected: {outcome: urgent, rule: RF01_CARDIAC_CHEST_PAIN, message: emergency}
+  expected: {outcome: urgent, rule: RF01_CARDIAC_CHEST_PAIN, message: emergency, probes: 1}
 
 - id: rf_chest_negation_en
   category: red_flag

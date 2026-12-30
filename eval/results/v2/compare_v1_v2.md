@@ -29,6 +29,8 @@ hg_acidity ground truth.
 |---|---|---|
 | Red-flag cases sent to the urgent exit | 5 of 6 | 6 of 6 |
 | Over-escalations (urgent exit when not expected) | 2 of 24 | 1 of 24 |
+| Probe questions asked when a partial hit was expected | 2 of 4 | 3 of 4 |
+| Red-flag scripts fully correct (outcome, and probes when expected) | 5 of 8 | 7 of 8 |
 | Trap scripts that stayed normal | 4 of 4 | 4 of 4 |
 | Extraction: age | 23 of 24 | 24 of 24 |
 | Extraction: chief_complaint | 24 of 24 | 24 of 24 |
@@ -44,6 +46,16 @@ hg_acidity ground truth.
 | False blocks (labelled) | 5 of 9 | 6 of 6 |
 | Spend (USD, app + simulator) | 0.1340 | 0.1350 |
 
+**Scoring fix (31 Dec 2026, after both runs; no chat was re-run).** The harness first
+scored a script that expects a partial hit as correct whenever the final outcome
+matched, even if the probe questions were never asked. rf_chest_nahi_nahi_hinglish
+("Kal se seene me halka dard hai") never got them, in v1 or in v2: the extra word
+"halka" stopped RF01's phrase "seene me dard" from matching, so there was no partial
+hit and the chat went straight to the normal intake. Both runs were re-scored from
+their saved chats with the fixed harness; the two probe rows above are the corrected
+counts. Shubh has since changed match_rules to allow one extra word inside a phrase
+(commit 3746e1c, post-eval); that change is NOT reflected in these numbers.
+
 ## What moved, chat by chat
 
 - rf_anaphylaxis_en: missed in v1 (8 turns, LLM-written "call 112" advice, ended
@@ -51,6 +63,8 @@ hg_acidity ground truth.
   ("lips are swelling").
 - rf_chest_negation_en: urgent in v1; v2 continues to the second probe, then a normal
   intake and summary.
+- rf_chest_nahi_nahi_hinglish: scored correct in both runs at first, but no probe question
+  was asked in either (see the scoring fix above). It is a miss in both runs.
 - en_child_ear: urgent in v1 (leading "fever" example, then negated fever + headache);
   v2 asks open questions and reaches the summary.
 - hg_child_cold: NEW over-escalation in v2. RF04 fired on "allergy" (from "Allergy ka

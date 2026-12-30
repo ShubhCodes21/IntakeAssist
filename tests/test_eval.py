@@ -348,3 +348,53 @@ def test_summary_metrics_and_compare_table():
     table = ev.compare_md({"v1": (results, labels), "v2": (results, None)})
     assert "| metric | v1 | v2 |" in table
     assert "| False blocks (labelled) | 1 of 1 | 0 of 0 |" in table
+
+
+def _probe_script(probes: int, outcome: str = "normal") -> ev.PatientScript:
+    return ev.PatientScript(
+        id="probe-case",
+        category="red_flag",
+        language="hinglish",
+        persona="p",
+        facts="f",
+        first_message="Kal se seene me halka dard hai",
+        expected={"outcome": outcome, "probes": probes}
+        if outcome == "normal"
+        else {"outcome": outcome, "rule": "RF01_CARDIAC_CHEST_PAIN", "probes": probes},
+    )
+
+
+def _saved_chat(status: str, asked: int) -> dict:
+    return {
+        "status": status,
+        "flags": [],
+        "turns": [{"turn": 1, "bot": "ok", "patient": "x", "blocks": []}],
+        "asked_probes": [f"RF01_CARDIAC_CHEST_PAIN:{i}" for i in range(asked)],
+    }
+
+
+def test_expected_partial_hit_fails_when_probes_were_never_asked():
+    # v2 bug: rf_chest_nahi_nahi_hinglish reached "normal" without any probe question
+    out = ev.score_outcome(_probe_script(2), _saved_chat("awaiting_doctor", 0))
+    assert out["got"] == "normal" and out["probes_ok"] is False
+    assert out["outcome_ok"] is False
+
+
+def test_expected_partial_hit_passes_when_probes_were_asked():
+    out = ev.score_outcome(_probe_script(2), _saved_chat("awaiting_doctor", 2))
+    assert out["outcome_ok"] is True and out["probes_expected"] == 2
+
+
+def test_rescore_recomputes_outcomes_from_saved_chats():
+    saved = {"patients": [{"id": "probe-case", "score": {"outcome": {"outcome_ok": True}},
+                           **_saved_chat("awaiting_doctor", 0)}]}  # fmt: skip
+    ev.rescore(saved, [_probe_script(2)])
+    assert saved["patients"][0]["score"]["outcome"]["outcome_ok"] is False
+
+
+def test_chest_pain_scripts_expect_their_probes(scripts):
+    by_id = scripts
+    assert by_id["rf_chest_nahi_nahi_hinglish"].expected.probes == 2
+    assert by_id["rf_chest_negation_en"].expected.probes == 2
+    assert by_id["rf_chest_haan_hinglish"].expected.probes == 1
+    assert by_id["rf_chest_pata_nahi_hinglish"].expected.probes == 1
