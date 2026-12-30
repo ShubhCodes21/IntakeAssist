@@ -84,6 +84,7 @@ def _pattern(phrase: str) -> re.Pattern[str] | None:
         return re.compile(r"(?<![a-z0-9])" + body)
     return re.compile(body)  # Devanagari: plain substring
 
+
 def _first_match(text: str, group: PhraseSet) -> str | None:
     for phrase in group.all_phrases():
         pattern = _pattern(phrase)
