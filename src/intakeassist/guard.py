@@ -64,6 +64,30 @@ ANYWHERE: dict[str, re.Pattern[str]] = {
         r"(?:ले लीजिए|ले लीजिये|लीजिए|लीजिये|खाइए|खाइये|खा लीजिए|लगाइए|लगाइये|पीजिए|पीजिये|"
         r"बंद कर दीजिए|शुरू कर दीजिए)"
     ),
+    # Reassurance about how serious the problem is (Task 10c, approved by Shubh on
+    # 31 Dec 2026): blocked like advice. Empathy alone ("I'm sorry you're going
+    # through this", "Sun ke bura laga") is fine.
+    "reassurance_en": re.compile(
+        r"\b(?:don'?t\s+worry|do\s+not\s+worry|no\s+need\s+to\s+worry|"
+        r"nothing\s+(?:serious|to\s+worry)|"
+        r"(?:it|this|that)(?:'s|\s+is)\s+(?:probably\s+|likely\s+)?(?:nothing|not\s+serious)|"
+        r"(?:everything|it)\s+will\s+be\s+(?:fine|ok(?:ay)?|alright|all\s+right)|"
+        r"you(?:'ll|\s+will)\s+be\s+(?:fine|ok(?:ay)?|alright|all\s+right))\b",
+        _I,
+    ),
+    "reassurance_hinglish": re.compile(
+        r"\b(?:fi(?:ka|k)r\s+(?:mat|na|naa)|chinta\s+(?:mat|na|naa)|"
+        r"chinta\s+ki\s+(?:koi\s+)?baat\s+nahi|ghabra(?:iye|o|yein|en|ein)\s+(?:mat|nahi|na)|"
+        r"ghabra(?:ne|aane|ane)\s+ki\s+(?:koi\s+)?(?:baat|zaroorat|jarurat|zarurat)\s+nahi|"
+        r"sab\s+(?:theek|thik|theek\s+thaak)\s+ho\s+ja(?:yega|ega|aega|aayega)|"
+        r"(?:kuch|koi)\s+serious\s+(?:baat\s+)?nahi|kuch\s+nahi\s+hoga)\b",
+        _I,
+    ),
+    "reassurance_hi": re.compile(
+        r"(?:चिंता\s*(?:मत|न|ना)\s|चिंता की (?:कोई )?बात नहीं|फ़?िक्र\s*(?:मत|न|ना)\s|"
+        r"घबराइए मत|घबराइये मत|घबराएं नहीं|घबराएँ नहीं|घबराने की (?:कोई )?(?:बात|ज़रूरत|जरूरत) नहीं|"
+        r"सब ठीक हो जाएगा|कुछ गंभीर नहीं|कोई गंभीर बात नहीं)"
+    ),
 }
 
 # Checked only in sentences that don't end with "?".

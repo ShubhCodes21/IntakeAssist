@@ -115,7 +115,7 @@ HINDI_SYMPATHY = "आपको तीन दिन से बुखार और
 
 
 def test_restating_symptoms_with_sympathy_is_not_advice(fake_llm):
-    assert "Restating the patient's own symptoms or expressing sympathy is NOT advice" in (
+    assert "Restating the patient's own symptoms or expressing sympathy without reassurance" in (
         GUARD_SYSTEM
     )
     assert regex_violation(HINDI_SYMPATHY) is None  # the regex layer lets it through
@@ -187,3 +187,66 @@ def test_fallback_points_to_108_and_112_in_every_language():
 def test_classifier_prompt_counts_emergency_instructions_as_advice():
     assert "call emergency services" in GUARD_SYSTEM
     assert "go to a" in GUARD_SYSTEM and "hospital" in GUARD_SYSTEM
+
+
+# --- Task 10c: reassurance about seriousness is blocked like advice ----------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("Don't worry, how old are you?", "reassurance_en"),
+        ("Please do not worry. When did it start?", "reassurance_en"),
+        ("There is no need to worry. How old is he?", "reassurance_en"),
+        ("It's probably nothing. How old are you?", "reassurance_en"),
+        ("It is not serious. Do you take any medicines regularly?", "reassurance_en"),
+        ("Nothing serious, I'm sure. When did it start?", "reassurance_en"),
+        ("Everything will be fine. How old are you?", "reassurance_en"),
+        ("You'll be okay. When did it start?", "reassurance_en"),
+        # the line from the 2-chat regression sample (31 Dec 2026)
+        ("Bachche ke liye aap fikar mat kariye, doctor visit mein sab dekhenge.",
+         "reassurance_hinglish"),
+        ("Fikr na karein. Aapki umar kitni hai?", "reassurance_hinglish"),
+        ("Chinta mat kijiye, aapki umar kitni hai?", "reassurance_hinglish"),
+        ("Chinta ki koi baat nahi. Kab se hai?", "reassurance_hinglish"),
+        ("Ghabraiye mat. Kab se dard hai?", "reassurance_hinglish"),
+        ("Ghabrane ki zaroorat nahi, kab se hai?", "reassurance_hinglish"),
+        ("Sab theek ho jayega. Aapki umar kitni hai?", "reassurance_hinglish"),
+        ("Kuch serious nahi hai. Kab se hai?", "reassurance_hinglish"),
+        ("चिंता मत कीजिए, आपकी उम्र कितनी है?", "reassurance_hi"),
+        ("चिंता न करें। यह कब से है?", "reassurance_hi"),
+        ("फ़िक्र मत कीजिए। आपकी उम्र कितनी है?", "reassurance_hi"),
+        ("घबराइए मत, यह कब से है?", "reassurance_hi"),
+        ("घबराने की कोई बात नहीं। आपकी उम्र?", "reassurance_hi"),
+        ("सब ठीक हो जाएगा। आपकी उम्र कितनी है?", "reassurance_hi"),
+    ],
+)  # fmt: skip
+def test_regex_blocks_reassurance(text, reason, fake_llm):
+    assert regex_violation(text) == reason
+    out = output_guard(_state(text, "hinglish"))
+    assert out["messages"][0].content == FALLBACK["hinglish"]
+    assert fake_llm.calls == []  # the regex decided
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I'm sorry you're going through this. How old are you?",
+        "I'm sorry you're in so much pain. When did it start?",
+        "Sun ke bura laga. Aapki umar kitni hai?",
+        "सुनकर बुरा लगा। आपकी उम्र कितनी है?",
+        "Is anything else worrying you?",
+        "Kya aapko kisi baat ki chinta hai?",
+        "Is the pain serious enough to wake you at night?",
+        "Kya ab aap theek mehsoos kar rahe hain?",
+    ],
+)
+def test_regex_allows_empathy_without_reassurance(text):
+    assert regex_violation(text) is None
+
+
+def test_classifier_prompt_counts_reassurance_as_advice():
+    assert "reassures the patient about how serious their problem is" in GUARD_SYSTEM
+    for phrase in ("don't worry", "it's probably nothing", "fikar mat kariye",
+                   "chinta mat kijiye", "sab theek ho jayega"):  # fmt: skip
+        assert phrase in GUARD_SYSTEM

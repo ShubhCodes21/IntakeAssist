@@ -260,7 +260,11 @@ def test_10c_followup_prompt_acknowledges_distress():
 
     assert "At most a few words of thanks or acknowledgement before the" in p
     assert "describes pain, fear or distress, begin with a" in p
-    assert "Do not comment on how serious it is." in p
+    assert "brief acknowledgement that expresses empathy only" in p
+    assert "Never reassure and never judge how serious it is" in p
+    for phrase in ("don't worry", "it's nothing serious", "fikar mat kariye",
+                   "chinta mat kijiye", "sab theek ho jayega", "Sun ke bura laga"):  # fmt: skip
+        assert phrase in p
 
 
 def test_10c_extract_prompt_records_not_known():
