@@ -147,3 +147,21 @@ def test_node_without_tool_call_keeps_history_and_counts_turn(fake_llm):
     out = extract(_state(patient_history=old))
     assert out["patient_history"] == old
     assert out["turn_count"] == 2
+
+
+# --- v4-regression: "none" written as a list item -----------------------------------
+
+
+@pytest.mark.parametrize("entry", ["none", "None", "[]", "nil", "-", "N/A", "none reported"])
+def test_none_like_list_entries_mean_an_empty_list(entry):
+    from intakeassist.nodes import merge_history
+
+    h = merge_history(None, {"conditions": [entry], "allergies": [entry]})
+    assert h.conditions == [] and h.allergies == []
+
+
+def test_none_like_entry_next_to_a_real_item_is_dropped_and_not_known_is_kept():
+    from intakeassist.nodes import merge_history
+
+    h = merge_history(None, {"conditions": ["diabetes", "none"], "allergies": ["not known"]})
+    assert h.conditions == ["diabetes"] and h.allergies == ["not known"]

@@ -202,11 +202,18 @@ EXTRACT_TOOL: dict[str, Any] = {
 }
 
 
+# Entries the extract model sometimes writes for "none" (v4-regression: "none", "[]").
+# They mean an empty list, never an item.
+NONE_ENTRIES = frozenset({"none", "nil", "no", "nothing", "[]", "-", "n/a", "na", "none reported"})
+
+
 def _clean_list(values: Any) -> list[str] | None:
-    """A list of non-blank strings, or None if `values` isn't a list."""
+    """A list of non-blank strings, or None if `values` isn't a list. "none"-like
+    entries (NONE_ENTRIES) are dropped, so ["none"] means []."""
     if not isinstance(values, list):
         return None
-    return [str(v).strip() for v in values if str(v).strip()]
+    items = [str(v).strip() for v in values]
+    return [v for v in items if v and v.casefold() not in NONE_ENTRIES]
 
 
 def _union(old: list[str], new: list[str], key=str.casefold) -> list[str]:

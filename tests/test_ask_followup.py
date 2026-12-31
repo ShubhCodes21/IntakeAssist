@@ -259,7 +259,7 @@ def test_10c_followup_prompt_acknowledges_distress():
     from intakeassist.prompts import ASK_FOLLOWUP_SYSTEM as p
 
     assert "At most a few words of thanks or acknowledgement before the" in p
-    assert "describes pain, fear or distress, begin with a" in p
+    assert "describes real pain, fear or distress, begin" in p
     assert "brief acknowledgement that expresses empathy only" in p
     assert "Never reassure and never judge how serious it is" in p
     for phrase in ("don't worry", "it's nothing serious", "fikar mat kariye",
@@ -270,5 +270,15 @@ def test_10c_followup_prompt_acknowledges_distress():
 def test_10c_extract_prompt_records_not_known():
     from intakeassist.prompts import EXTRACT_SYSTEM as p
 
-    assert 'record that field as ["not known"]' in p
-    assert '"I don\'t know of any" means none: record [].' in p
+    assert 'record that field as a list with the single item "not known"' in p
+    assert '"I don\'t know of any" means none: record an empty list.' in p
+    assert "record []" not in p  # v4-regression: brackets made the model write "[]"
+
+
+def test_10c_acknowledgement_once_not_for_mild_never_an_apology():
+    from intakeassist.prompts import ASK_FOLLOWUP_SYSTEM as p
+
+    assert "Only the first time the patient describes real pain, fear or distress" in p
+    assert "At most once per conversation" in p
+    assert "Not for mild, everyday complaints." in p
+    assert 'Never apologise ("sorry for your trouble", "माफ़ी चाहते हैं").' in p

@@ -237,3 +237,10 @@ def test_age_from_the_history_is_passed(fake_llm):
     }
     assert nodes.classify_red_flags(state, get_ruleset()) == []
     assert "Patient's age: 6" in fake_llm.classifier_calls[0]["messages"][0]["content"]
+
+
+def test_10c_classifier_prompt_forbids_inferring_a_sign(app, writes):
+    assert (
+        "Do not infer a sign from a risk factor or another symptom; the patient must "
+        "describe that sign itself." in prompts.RED_FLAG_CHECK_SYSTEM
+    )

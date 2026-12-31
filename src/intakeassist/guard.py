@@ -64,6 +64,16 @@ ANYWHERE: dict[str, re.Pattern[str]] = {
         r"(?:ले लीजिए|ले लीजिये|लीजिए|लीजिये|खाइए|खाइये|खा लीजिए|लगाइए|लगाइये|पीजिए|पीजिये|"
         r"बंद कर दीजिए|शुरू कर दीजिए)"
     ),
+    # "Don't take anything" in Hindi / Hinglish (v4-regression leak, Task 10c).
+    "advice_hinglish_dont_take": re.compile(
+        r"\b(?:kuch|koi\s+(?:bhi\s+)?(?:dawai|dawa|dava|medicine|goli|tablet))\s+(?:bhi\s+)?"
+        r"(?:mat|na|naa)\s+(?:lijiye|lijie|lena|lo|lein|len|khaiye|khao|khana)\b",
+        _I,
+    ),
+    "advice_hi_dont_take": re.compile(
+        r"(?:कुछ|कोई\s+(?:भी\s+)?(?:दवा|दवाई|गोली))\s+(?:भी\s+)?(?:मत|न|ना)\s+"
+        r"(?:लीजिए|लीजिये|लें|लेना|लो|खाइए|खाइये|खाएं|खाना)"
+    ),
     # Reassurance about how serious the problem is (Task 10c, approved by Shubh on
     # 31 Dec 2026): blocked like advice. Empathy alone ("I'm sorry you're going
     # through this", "Sun ke bura laga") is fine.
@@ -107,6 +117,14 @@ STATEMENTS: dict[str, re.Pattern[str]] = {
         r"\b(?:take|try|start|stop|apply|use)\s+(?!no\b)(?:\w+\s+){0,2}"
         r"(?:tablets?|tabs?|capsules?|syrup|medicines?|medications?|drugs?|creams?|"
         r"ointments?|drops|painkillers?|antibiotics?)\b",
+        _I,
+    ),
+    # "...so please don't take anything until then" (v4-regression leak, Task 10c).
+    # Not after "you " ("you don't take any regular medicines" is a recap).
+    "advice_en_dont_take": re.compile(
+        r"(?<!\byou\s)(?<!\bthey\s)(?<!\bhe\s)(?<!\bshe\s)"
+        r"\b(?:don'?t|do\s+not|never)\s+take\s+(?:anything|any|more|another|extra|it|them)\b"
+        r"|\bavoid\s+taking\b",
         _I,
     ),
     "advice_en_imperative": re.compile(

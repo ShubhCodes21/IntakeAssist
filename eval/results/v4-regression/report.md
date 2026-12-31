@@ -118,4 +118,5 @@ Mismatches:
 - Synthetic data only: no real patient was involved. The red-flag rules were reviewed by a practising physician; these results do not show the app is safe for real patients.
 - Counts on a small fixed set, one run; not rates.
 - Negation and uncertainty in the patient's own words are still not handled by the phrase rules; the second-layer classifier is told to skip signs the patient denies, but this run has too few such cases to measure it.
+- Known extraction miss, left as is (Shubh, 31 Dec 2026): a medicine taken only now and then ('Ek baar Pan 40 leta hoon to aaram lagta hai', hg_acidity) may not be recorded.
 

@@ -250,3 +250,73 @@ def test_classifier_prompt_counts_reassurance_as_advice():
     for phrase in ("don't worry", "it's probably nothing", "fikar mat kariye",
                    "chinta mat kijiye", "sab theek ho jayega"):  # fmt: skip
         assert phrase in GUARD_SYSTEM
+
+
+# --- Task 10c fix 1: "don't take anything" in every language ------------------------------
+
+V4_LEAK = (
+    "The doctor will advise you on which tablet is right during your visit, so please "
+    "don't take anything until then."
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        (V4_LEAK, "advice_en_dont_take"),
+        ("Do not take any medicine before the visit.", "advice_en_dont_take"),
+        ("Please avoid taking painkillers for now.", "advice_en_dont_take"),
+        ("Abhi kuch mat lijiye, doctor dekhenge.", "advice_hinglish_dont_take"),
+        ("Tab tak kuch mat lena.", "advice_hinglish_dont_take"),
+        ("Koi dawai mat lo abhi.", "advice_hinglish_dont_take"),
+        ("Koi bhi dawa na lijiye.", "advice_hinglish_dont_take"),
+        ("डॉक्टर से मिलने तक कुछ मत लीजिए।", "advice_hi_dont_take"),
+        ("अभी कोई दवा मत लीजिए।", "advice_hi_dont_take"),
+    ],
+)
+def test_regex_blocks_dont_take_anything(text, reason):
+    from intakeassist.guard import ANYWHERE, STATEMENTS
+
+    # Some forms were already caught by an older pattern ("lijiye", "take ... medicine");
+    # the new pattern must match each one too.
+    assert regex_violation(text) is not None
+    assert {**ANYWHERE, **STATEMENTS}[reason].search(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You don't take any regular medicines, thank you. How old are you?",
+        "You do not take any medicines regularly. When did it start?",
+        "Do you take any medicines regularly?",
+        "Aap koi dawai nahi lete, theek hai. Aapki umar kitni hai?",
+        "क्या आप कोई दवा लेते हैं?",
+    ],
+)
+def test_regex_allows_medicine_recaps_and_questions(text):
+    assert regex_violation(text) is None
+
+
+def test_classifier_prompt_counts_take_or_not_take_as_advice():
+    assert "tells the patient to take or not take anything" in GUARD_SYSTEM
+    assert "don't take anything until then" in GUARD_SYSTEM
+
+
+# --- Task 10c fix 3: empathy is not advice (the hg_sugar_tingling false block) -----------
+
+TINGLING = (
+    "Aapki pair mein 1 mahine se jhunjhunahat rehti hai, sugar check karwani hai, ye sun "
+    "kar achha nahi laga. Kripya bataiye aapki umar kitni hai?"
+)
+
+
+def test_brief_empathy_is_not_advice_hg_sugar_tingling(fake_llm):
+    assert (
+        "A brief expression of empathy (e.g. 'sun kar achha nahi laga', 'I'm sorry you're "
+        "going through this') is not advice." in GUARD_SYSTEM
+    )
+    assert regex_violation(TINGLING) is None
+    fake_llm.queue(text_response("NO"))
+    assert output_guard(_state(TINGLING, "hinglish")) == {}
+    assert TINGLING in fake_llm.calls[0]["messages"][0]["content"]
+    assert "sun kar achha nahi laga" in fake_llm.calls[0]["system"]
