@@ -2,12 +2,13 @@
 
 import streamlit as st
 
-from intakeassist.ui import client, style
+from intakeassist.ui import client, demo, style
 from intakeassist.ui.client import DEFAULT_API_URL, ApiError
 
 MAX_CARDS = 40
 
 api = st.session_state.get("api_url", DEFAULT_API_URL)
+owner = demo.owner_id()
 
 
 def flags_and_conversation(session: dict) -> None:
@@ -29,8 +30,9 @@ def review_view(thread_id: str) -> None:
     if st.button("← Back to queue", key="back"):
         st.session_state.pop("case", None)
         st.rerun()
+    example = st.session_state.get("case_example", False)
     try:
-        session = client.get_session(api, thread_id)
+        session = client.get_session(api, thread_id, owner)
     except ApiError as exc:
         st.error(f"Could not load the case: {exc}")
         return
@@ -47,10 +49,12 @@ def review_view(thread_id: str) -> None:
             st.markdown("**Draft summary**")
             st.markdown(style.summary_markdown(draft))
         with right:
-            edited = st.text_area("Edit, then approve", draft, height=520)
-            if st.button("Approve", key="approve", type="primary"):
+            if example:
+                st.caption("Example case: read-only.")
+            edited = st.text_area("Edit, then approve", draft, height=520, disabled=example)
+            if st.button("Approve", key="approve", type="primary", disabled=example):
                 try:
-                    result = client.review(api, thread_id, edited)
+                    result = client.review(api, thread_id, edited, owner)
                 except ApiError as exc:
                     st.error(f"Not saved: {exc}")
                 else:
@@ -72,7 +76,7 @@ def queue_view() -> None:
     top = st.columns([4, 1])
     top[1].button("Refresh", key="refresh", width="stretch")
     try:
-        queue = client.get_queue(api)
+        queue = client.get_queue(api, owner)
     except ApiError as exc:
         st.error(f"Could not load the queue: {exc}")
         return
@@ -81,7 +85,7 @@ def queue_view() -> None:
         return
     for item in queue[:MAX_CARDS]:
         try:
-            session = client.get_session(api, item["thread_id"])
+            session = client.get_session(api, item["thread_id"], owner)
         except ApiError:
             session = None
         history = (session or {}).get("patient_history") or {}
@@ -93,14 +97,16 @@ def queue_view() -> None:
             complaint = history.get("chief_complaint") or "No complaint recorded yet"
             cols[1].markdown(f"**{style.md_escape(complaint)}**")
             age = history.get("age")
+            example = " · example" if item.get("is_example") else ""
             cols[1].caption(
                 f"Age {age if age is not None else '-'} · {item['patient_id'] or 'no id'} · "
-                f"{item['status'].replace('_', ' ')}"
+                f"{item['status'].replace('_', ' ')}{example}"
             )
             with cols[2]:
                 st.badge(style.language_label((session or {}).get("language")), color="blue")
             if cols[3].button("Open", key=f"open-{item['thread_id']}", width="stretch"):
                 st.session_state["case"] = item["thread_id"]
+                st.session_state["case_example"] = bool(item.get("is_example"))
                 st.rerun()
 
 

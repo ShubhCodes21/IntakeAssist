@@ -179,6 +179,13 @@ uv run streamlit run src/intakeassist/ui/app.py     # http://127.0.0.1:8502
 - A real chat calls the Anthropic API and costs money. Responses are cached, so
   repeating the same chat is free.
 
+## Public demo (deploy prep)
+
+A Docker image (`Dockerfile`, `scripts/start.sh`) and a Render blueprint
+(`render.yaml`) run the app as a public demo with an access code, a daily spend and
+session cap, per-visitor isolation and 24-hour cleanup (`DEMO_MODE=true`). The steps
+are in `docs/DEPLOY.md`. Not deployed yet.
+
 ## Langfuse tracing
 
 Tracing uses the Langfuse Python SDK v5 (OpenTelemetry based):

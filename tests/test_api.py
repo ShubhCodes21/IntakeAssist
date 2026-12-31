@@ -165,10 +165,12 @@ def test_queue_lists_store_rows(client, monkeypatch):
          "created_at": now, "updated_at": now},
     ]  # fmt: skip
     seen = {}
-    monkeypatch.setattr(store, "list_queue", lambda limit: seen.update(limit=limit) or rows)
+    monkeypatch.setattr(
+        store, "list_queue", lambda limit, **kw: seen.update(limit=limit, **kw) or rows
+    )
     body = client.get("/queue?limit=7").json()
     assert [r["thread_id"] for r in body] == ["a", "b"] and body[0]["pinned"] is True
-    assert seen == {"limit": 7}
+    assert seen == {"limit": 7, "only_owner": False, "owner_id": None}  # not demo mode
 
 
 # --- the real app: Postgres checkpointer + tables ---------------------------------------

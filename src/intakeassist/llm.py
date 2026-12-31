@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -25,12 +26,13 @@ from intakeassist.tracing import get_tracer
 
 log = logging.getLogger(__name__)
 
+
 # USD per million tokens (input, output), from Anthropic's pricing page on 30 Dec 2026
-# (Haiku 5.5: prompts up to 100k tokens, which covers every call here).
-PRICES: dict[str, tuple[float, float]] = {
-    "claude-haiku-5-5": (0.10, 0.50),
-    "claude-sonnet-5-5": (2.00, 10.00),
-}
+# (Haiku 5.5: prompts up to 100k tokens, which covers every call here); the values live
+# in config.Settings so the demo's spend cap and the eval meter use the same numbers.
+def prices() -> dict[str, tuple[float, float]]:
+    """USD per million tokens (input, output) by model, from the settings."""
+    return get_settings().prices()
 
 
 class LLMCallRefused(RuntimeError):
@@ -43,7 +45,7 @@ class CacheMiss(LLMCallRefused):
 
 
 def cost_usd(model: str, input_tokens: int, output_tokens: int) -> dict[str, float]:
-    p_in, p_out = PRICES.get(model, (0.0, 0.0))
+    p_in, p_out = prices().get(model, (0.0, 0.0))
     return {"input": input_tokens * p_in / 1e6, "output": output_tokens * p_out / 1e6}
 
 
@@ -64,11 +66,18 @@ class LLM(Protocol):
 
 class CachedAnthropic:
     def __init__(
-        self, client: Any | None = None, cache_dir: Path | None = None, cache_only: bool = False
+        self,
+        client: Any | None = None,
+        cache_dir: Path | None = None,
+        cache_only: bool = False,
+        on_usage: Callable[[str, int, int, float], None] | None = None,
     ) -> None:
         self._client = client
         self.cache_dir = Path(cache_dir or get_settings().llm_cache_dir)
         self.cache_only = cache_only  # replay: never call the API
+        # Called after every uncached call with (model, input, output tokens, USD); the
+        # public demo records it in llm_usage for the daily spend cap.
+        self.on_usage = on_usage
 
     def _anthropic(self) -> Any:
         if self._client is None:
@@ -135,6 +144,8 @@ class CachedAnthropic:
                 log.info("LLM call model=%s input_tokens=%s output_tokens=%s", model, tin, tout)
             # A cache hit costs nothing; its tokens are what the original call used.
             cost = {"input": 0.0, "output": 0.0} if cached else cost_usd(model, tin, tout)
+            if not cached and self.on_usage is not None:
+                self.on_usage(model, tin, tout, cost["input"] + cost["output"])
             gen.update(
                 output=data.get("content"),
                 usage_details={"input": tin, "output": tout},
@@ -157,7 +168,12 @@ _llm: LLM | None = None
 def get_llm() -> LLM:
     global _llm
     if _llm is None:
-        _llm = CachedAnthropic()
+        on_usage = None
+        if get_settings().demo_mode:
+            from intakeassist import store
+
+            on_usage = store.record_llm_usage
+        _llm = CachedAnthropic(on_usage=on_usage)
     return _llm
 
 

@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 from intakeassist import llm
 from intakeassist.api import app
 from intakeassist.config import get_settings
-from intakeassist.llm import PRICES
+from intakeassist.llm import prices
 from intakeassist.tracing import get_tracer
 
 WORST_INPUT_TOKENS = 10_000  # generous per-call input estimate for the budget guard
@@ -88,7 +88,7 @@ class MeteredLLM:
 
     def create(self, **kwargs: Any) -> dict[str, Any]:
         model, max_tokens = kwargs["model"], kwargs["max_tokens"]
-        p_in, p_out = PRICES[model]
+        p_in, p_out = prices()[model]
         worst = (WORST_INPUT_TOKENS * p_in + max_tokens * p_out) / 1e6
         if self.spent + worst > self.cap:
             raise BudgetExceeded(f"next call could pass the ${self.cap:.2f} cap")

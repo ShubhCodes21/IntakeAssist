@@ -13,26 +13,40 @@ Endpoints
 
 One patient message = one graph run; the Postgres checkpointer keeps the state.
 Synthetic patients only: a patient id, when given, must look like SYN-001.
+
+Public demo (DEMO_MODE, Task 13): the API listens on 127.0.0.1 only, behind the
+Streamlit UI. Each browser session sends its random owner id in X-Owner-Id; a visitor
+sees the seeded examples (read-only) plus their own chats. New chats and messages get
+429 with LIMIT_MESSAGE, and no LLM call, once today's spend or session count reaches
+the limit. Demo chats older than 24 h are deleted at startup and once an hour.
 """
 
 from __future__ import annotations
 
+import logging
+import re
+import threading
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.types import Command
 from pydantic import BaseModel, Field
 
 from intakeassist import store
+from intakeassist.config import check_demo_settings, get_settings
 from intakeassist.state import PatientHistory, RedFlagHit, Status
 from intakeassist.tracing import get_tracer
 
 MAX_MESSAGE_CHARS = 2000
+OWNER_PATTERN = r"^[A-Za-z0-9-]{8,64}$"
+LIMIT_MESSAGE = "Demo limit reached for today. Please try again tomorrow."
+CLEANUP_EVERY_SECONDS = 3600
+log = logging.getLogger(__name__)
 CLOSED = {Status.URGENT.value, Status.AWAITING_DOCTOR.value, Status.COMPLETED.value}
 
 # --- request / response models ----------------------------------------------------------
@@ -88,6 +102,7 @@ class QueueItem(BaseModel):
     patient_id: str | None
     status: str
     pinned: bool
+    is_example: bool = False  # a seeded synthetic example (read-only in demo mode)
     created_at: datetime
     updated_at: datetime
 
@@ -108,9 +123,10 @@ class ReviewResult(BaseModel):
 
 def _default_graph() -> Iterator[Any]:
     """Compile the graph on the Postgres checkpointer for the app's lifetime."""
-    from intakeassist.db import close_pool, get_checkpointer, init_checkpointer
+    from intakeassist.db import close_pool, get_checkpointer, init_checkpointer, run_init_sql
     from intakeassist.graph import build_graph
 
+    run_init_sql()  # app tables, idempotent (a fresh Neon database gets them here)
     init_checkpointer()
     try:
         yield build_graph().compile(checkpointer=get_checkpointer())
@@ -118,16 +134,44 @@ def _default_graph() -> Iterator[Any]:
         close_pool()
 
 
+def cleanup_old_demo_chats(graph: Any) -> int:
+    """Delete visitor chats older than DEMO_CHAT_MAX_AGE_HOURS (rows and checkpoints).
+    The seeded examples and chats made outside demo mode are never touched."""
+    threads = store.old_demo_threads(get_settings().demo_chat_max_age_hours)
+    for thread_id in threads:
+        graph.checkpointer.delete_thread(thread_id)
+    store.delete_demo_rows(threads)
+    if threads:
+        log.info("deleted %d demo chats older than the limit", len(threads))
+    return len(threads)
+
+
+def _cleanup_loop(graph: Any, stop: threading.Event) -> None:
+    while not stop.wait(CLEANUP_EVERY_SECONDS):
+        try:
+            cleanup_old_demo_chats(graph)
+        except Exception:  # keep serving; try again next hour
+            log.exception("demo cleanup failed")
+
+
 def create_app(graph_factory: Callable[[], Iterator[Any]] = _default_graph) -> FastAPI:
     """`graph_factory` yields a compiled graph (tests pass one with an in-memory saver)."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        check_demo_settings()  # demo mode without an access code: refuse to start
         factory = graph_factory()
         app.state.graph = next(factory)
+        stop = threading.Event()
+        if get_settings().demo_mode:
+            cleanup_old_demo_chats(app.state.graph)
+            threading.Thread(
+                target=_cleanup_loop, args=(app.state.graph, stop), daemon=True
+            ).start()
         try:
             yield
         finally:
+            stop.set()
             get_tracer().shutdown()  # sends any buffered traces
             next(factory, None)
 
@@ -148,13 +192,56 @@ def create_app(graph_factory: Callable[[], Iterator[Any]] = _default_graph) -> F
     def awaiting_review(snap) -> bool:
         return "doctor_review" in snap.next
 
+    def demo() -> bool:
+        return get_settings().demo_mode
+
+    def visitor(owner: str | None) -> str | None:
+        """The visitor's owner id (demo mode). Malformed -> 400."""
+        if owner is None:
+            return None
+        if not re.fullmatch(OWNER_PATTERN, owner):
+            raise HTTPException(400, "bad owner id")
+        return owner
+
+    def check_access(thread_id: str, owner: str | None, *, write: bool) -> None:
+        """Demo mode: a visitor reaches only their own chats; examples are read-only.
+        Someone else's chat looks the same as a missing one (404)."""
+        if not demo():
+            return
+        found, row_owner = store.queue_owner(thread_id)
+        if found and row_owner == store.EXAMPLE_OWNER:
+            if write:
+                raise HTTPException(403, "example cases are read-only")
+            return
+        if not found or owner is None or row_owner != owner:
+            raise HTTPException(404, "session not found")
+
+    def check_limits(*, new_chat: bool) -> None:
+        """Demo mode: stop before any LLM call once today's limit is reached."""
+        if not demo():
+            return
+        settings = get_settings()
+        over = store.spend_today() >= settings.daily_budget_usd
+        if new_chat:
+            over = over or store.sessions_today() >= settings.max_sessions_per_day
+        if over:
+            raise HTTPException(429, LIMIT_MESSAGE)
+
     @app.get("/health")
     def health() -> dict:
         return {"status": "ok"}
 
     @app.post("/sessions", status_code=201)
-    def create_session(request: Request, body: NewSession | None = None) -> SessionCreated:
+    def create_session(
+        request: Request,
+        body: NewSession | None = None,
+        x_owner_id: str | None = Header(None),
+    ) -> SessionCreated:
         body = body or NewSession()
+        owner = visitor(x_owner_id)
+        if demo() and owner is None:
+            raise HTTPException(400, "owner id required")
+        check_limits(new_chat=True)
         thread_id = str(uuid.uuid4())
         # Seed the thread as if the bot had just spoken, so the first patient message
         # starts a normal run from START.
@@ -163,13 +250,19 @@ def create_app(graph_factory: Callable[[], Iterator[Any]] = _default_graph) -> F
             {"patient_id": body.patient_id, "status": Status.IN_PROGRESS, "turn_count": 0},
             as_node="output_guard",
         )
-        store.upsert_queue(thread_id, body.patient_id, Status.IN_PROGRESS.value)
+        store.upsert_queue(thread_id, body.patient_id, Status.IN_PROGRESS.value, owner_id=owner)
         return SessionCreated(
             thread_id=thread_id, patient_id=body.patient_id, status=Status.IN_PROGRESS.value
         )
 
     @app.post("/sessions/{thread_id}/messages")
-    def post_message(request: Request, thread_id: str, body: PatientMessage) -> Reply:
+    def post_message(
+        request: Request,
+        thread_id: str,
+        body: PatientMessage,
+        x_owner_id: str | None = Header(None),
+    ) -> Reply:
+        check_access(thread_id, visitor(x_owner_id), write=True)
         snap = snapshot(request, thread_id)
         status = str(snap.values.get("status", Status.IN_PROGRESS))
         if status in CLOSED or snap.next:
@@ -177,6 +270,7 @@ def create_app(graph_factory: Callable[[], Iterator[Any]] = _default_graph) -> F
         text = body.text.strip()
         if not text:
             raise HTTPException(422, "empty message")
+        check_limits(new_chat=False)
 
         before = len(snap.values.get("messages", []))
         patient_id = snap.values.get("patient_id")
@@ -197,7 +291,10 @@ def create_app(graph_factory: Callable[[], Iterator[Any]] = _default_graph) -> F
         )
 
     @app.get("/sessions/{thread_id}")
-    def get_session(request: Request, thread_id: str) -> SessionView:
+    def get_session(
+        request: Request, thread_id: str, x_owner_id: str | None = Header(None)
+    ) -> SessionView:
+        check_access(thread_id, visitor(x_owner_id), write=False)
         snap = snapshot(request, thread_id)
         v = snap.values
         turns = [
@@ -223,11 +320,17 @@ def create_app(graph_factory: Callable[[], Iterator[Any]] = _default_graph) -> F
         )
 
     @app.get("/queue")
-    def get_queue(limit: int = 100) -> list[QueueItem]:
-        return [QueueItem(**row) for row in store.list_queue(limit)]
+    def get_queue(limit: int = 100, x_owner_id: str | None = Header(None)) -> list[QueueItem]:
+        rows = store.list_queue(limit, only_owner=demo(), owner_id=visitor(x_owner_id))
+        return [
+            QueueItem(**row, is_example=row.get("owner_id") == store.EXAMPLE_OWNER) for row in rows
+        ]
 
     @app.post("/sessions/{thread_id}/review")
-    def post_review(request: Request, thread_id: str, body: Review) -> ReviewResult:
+    def post_review(
+        request: Request, thread_id: str, body: Review, x_owner_id: str | None = Header(None)
+    ) -> ReviewResult:
+        check_access(thread_id, visitor(x_owner_id), write=True)
         snap = snapshot(request, thread_id)
         if not awaiting_review(snap):
             raise HTTPException(409, "session is not waiting for a doctor review")

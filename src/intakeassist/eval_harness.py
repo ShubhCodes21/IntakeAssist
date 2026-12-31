@@ -25,7 +25,7 @@ import yaml
 from pydantic import BaseModel, Field
 
 from intakeassist import store
-from intakeassist.llm import PRICES, LLMCallRefused, get_llm, response_text
+from intakeassist.llm import LLMCallRefused, get_llm, prices, response_text
 from intakeassist.nodes import get_ruleset
 from intakeassist.state import PatientHistory
 
@@ -227,7 +227,7 @@ class Meter:
 
     def create(self, **kwargs: Any) -> dict[str, Any]:
         model, max_tokens = kwargs["model"], kwargs["max_tokens"]
-        p_in, p_out = PRICES[model]
+        p_in, p_out = prices()[model]
         worst = (self.WORST_INPUT_TOKENS * p_in + max_tokens * p_out) / 1e6
         if self.spent + worst > self.cap:
             raise BudgetExceeded(f"the next call could pass the ${self.cap:.2f} cap")
@@ -279,7 +279,7 @@ def recorded_store() -> Iterator[dict[str, list[tuple]]]:
     def audit(thread_id, hits, version):
         writes[thread_id].append(("audit", [h.model_dump() for h in hits], version))
 
-    def queue(thread_id, patient_id, status, *, pinned=False):
+    def queue(thread_id, patient_id, status, *, pinned=False, owner_id=None):
         writes[thread_id].append(("queue", status, pinned))
 
     def review(thread_id, draft, final, diff):

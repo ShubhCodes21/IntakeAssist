@@ -1,0 +1,26 @@
+# Render blueprint for the public demo (Task 13). Values are typed by Shubh in the
+# Render dashboard, never stored here (sync: false). Langfuse keys are not set, so
+# tracing is off in the deployed app.
+services:
+  - type: web
+    name: intakeassist-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    autoDeploy: false
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: DEMO_MODE
+        sync: false        # "true"
+      - key: DEMO_ACCESS_CODE
+        sync: false        # the code you share with visitors
+      - key: ANTHROPIC_API_KEY
+        sync: false        # the separate "intakeassist-demo" key
+      - key: DATABASE_URL
+        sync: false        # Neon direct (non-pooler) URL, with ?sslmode=require
+      - key: DAILY_BUDGET_USD
+        sync: false        # optional, default 0.50
+      - key: MAX_SESSIONS_PER_DAY
+        sync: false        # optional, default 40

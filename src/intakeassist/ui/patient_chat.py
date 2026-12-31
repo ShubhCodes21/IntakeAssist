@@ -3,12 +3,21 @@ through output_guard or the approved fixed texts."""
 
 import streamlit as st
 
-from intakeassist.ui import client, style
+from intakeassist.ui import client, demo, style
 from intakeassist.ui.client import DEFAULT_API_URL, ApiError
 
 PATIENT_IDS = [None] + [f"SYN-{i:03d}" for i in range(1, 21)]
 
 api = st.session_state.get("api_url", DEFAULT_API_URL)
+owner = demo.owner_id()
+
+
+def show_api_error(prefix: str, exc: ApiError) -> None:
+    if exc.status == 429:  # demo limit reached: a polite message, not an error
+        st.info(exc.detail)
+    else:
+        st.error(f"{prefix}: {exc}")
+
 
 title, new_chat = st.columns([4, 1], vertical_alignment="bottom")
 title.title("Patient chat")
@@ -29,23 +38,23 @@ if not thread_id:
     label = "Start chat and send" if prefill else "Start chat"
     if st.button(label, key="start", type="primary"):
         try:
-            thread_id = client.create_session(api, patient_id)["thread_id"]
+            thread_id = client.create_session(api, patient_id, owner)["thread_id"]
         except ApiError as exc:
-            st.error(f"Could not start the chat: {exc}")
+            show_api_error("Could not start the chat", exc)
             st.stop()
         st.session_state["thread_id"] = thread_id
         st.session_state.pop("prefill", None)
         if opening and opening.strip():
             try:
-                client.send_message(api, thread_id, opening.strip())
+                client.send_message(api, thread_id, opening.strip(), owner)
             except ApiError as exc:
-                st.error(f"Message not sent: {exc}")
+                show_api_error("Message not sent", exc)
                 st.stop()
         st.rerun()
     st.stop()
 
 try:
-    session = client.get_session(api, thread_id)
+    session = client.get_session(api, thread_id, owner)
 except ApiError as exc:
     st.error(f"Could not load the chat: {exc}")
     st.stop()
@@ -78,8 +87,8 @@ text = st.chat_input(
 )
 if text:
     try:
-        client.send_message(api, thread_id, text)
+        client.send_message(api, thread_id, text, owner)
     except ApiError as exc:
-        st.error(f"Message not sent: {exc}")
+        show_api_error("Message not sent", exc)
     else:
         st.rerun()

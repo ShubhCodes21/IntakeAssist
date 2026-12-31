@@ -32,24 +32,24 @@ class FakeApi:
         for name in ("create_session", "send_message", "get_session", "get_queue", "review"):
             monkeypatch.setattr(client, name, getattr(self, name))
 
-    def create_session(self, base, patient_id):
+    def create_session(self, base, patient_id, owner=None):
         self.calls.append(("create", base, patient_id))
         return {"thread_id": "t-1", "patient_id": patient_id, "status": "in_progress"}
 
-    def send_message(self, base, tid, text):
+    def send_message(self, base, tid, text, owner=None):
         self.calls.append(("send", tid, text))
         self.sess["messages"] += [{"role": "patient", "text": text},
                                   {"role": "assistant", "text": "When did it start?"}]  # fmt: skip
         return {"reply": "When did it start?"}
 
-    def get_session(self, base, tid):
+    def get_session(self, base, tid, owner=None):
         self.calls.append(("get", tid))
         return self.sess
 
-    def get_queue(self, base):
+    def get_queue(self, base, owner=None):
         return self.queue
 
-    def review(self, base, tid, text):
+    def review(self, base, tid, text, owner=None):
         self.calls.append(("review", tid, text))
         return {"status": "completed", "final_summary": text, "summary_diff": "-a\n+b\n"}
 

@@ -1,0 +1,16 @@
+# Never in the image: secrets, local state, caches, eval data, tests, docs.
+.env
+.env.*
+.git
+.venv
+.cache
+.pytest_cache
+.ruff_cache
+.claude
+**/__pycache__
+**/*.pyc
+eval
+tests
+docs
+CLAUDE.md
+docker-compose.yml

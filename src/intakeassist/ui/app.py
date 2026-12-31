@@ -7,15 +7,25 @@ Run (with the API already running on port 8001):
 
 import streamlit as st
 
-from intakeassist.ui import style
+from intakeassist.config import get_settings
+from intakeassist.ui import demo, style
 from intakeassist.ui.client import DEFAULT_API_URL
 
+settings = get_settings()
 st.set_page_config(page_title="IntakeAssist (demo)", layout="wide")
+if settings.demo_mode:
+    st.set_option("client.showErrorDetails", False)  # no tracebacks for visitors
 style.setup_page()  # custom CSS + the demo banner, on every page
+demo.refuse_if_misconfigured(settings)  # fail closed
+demo.gate(settings)  # access code (demo mode only)
 
-with st.sidebar:
-    st.session_state.setdefault("api_url", DEFAULT_API_URL)
-    st.text_input("API URL", key="api_url")
+if settings.demo_mode:
+    # Fixed: a visitor must not point the server's HTTP client anywhere else.
+    st.session_state["api_url"] = DEFAULT_API_URL
+else:
+    with st.sidebar:
+        st.session_state.setdefault("api_url", DEFAULT_API_URL)
+        st.text_input("API URL", key="api_url")
 
 page = st.navigation(
     [

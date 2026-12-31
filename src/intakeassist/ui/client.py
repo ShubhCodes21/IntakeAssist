@@ -30,23 +30,28 @@ def _call(method: str, base: str, path: str, **kwargs: Any) -> Any:
     return r.json()
 
 
-def create_session(base: str, patient_id: str | None) -> dict:
-    return _call("POST", base, "/sessions", json={"patient_id": patient_id})
+def _headers(owner: str | None) -> dict[str, str]:
+    return {"X-Owner-Id": owner} if owner else {}
 
 
-def send_message(base: str, thread_id: str, text: str) -> dict:
-    return _call("POST", base, f"/sessions/{thread_id}/messages", json={"text": text})
+def create_session(base: str, patient_id: str | None, owner: str | None = None) -> dict:
+    return _call("POST", base, "/sessions", json={"patient_id": patient_id},
+                 headers=_headers(owner))  # fmt: skip
 
 
-def get_session(base: str, thread_id: str) -> dict:
-    return _call("GET", base, f"/sessions/{thread_id}")
+def send_message(base: str, thread_id: str, text: str, owner: str | None = None) -> dict:
+    return _call("POST", base, f"/sessions/{thread_id}/messages", json={"text": text},
+                 headers=_headers(owner))  # fmt: skip
 
 
-def get_queue(base: str) -> list[dict]:
-    return _call("GET", base, "/queue")
+def get_session(base: str, thread_id: str, owner: str | None = None) -> dict:
+    return _call("GET", base, f"/sessions/{thread_id}", headers=_headers(owner))
 
 
-def review(base: str, thread_id: str, final_summary: str) -> dict:
-    return _call(
-        "POST", base, f"/sessions/{thread_id}/review", json={"final_summary": final_summary}
-    )
+def get_queue(base: str, owner: str | None = None) -> list[dict]:
+    return _call("GET", base, "/queue", headers=_headers(owner))
+
+
+def review(base: str, thread_id: str, final_summary: str, owner: str | None = None) -> dict:
+    return _call("POST", base, f"/sessions/{thread_id}/review",
+                 json={"final_summary": final_summary}, headers=_headers(owner))  # fmt: skip

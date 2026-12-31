@@ -13,6 +13,7 @@ Usage at app start (FastAPI lifespan, Task 8):
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -39,15 +40,22 @@ STATE_TYPES = (PatientHistory, RedFlagHit, Language, Status)
 
 _pool: ConnectionPool | None = None
 
+INIT_SQL_DIR = Path(__file__).resolve().parents[2] / "db" / "init"
+
 
 def make_pool(
-    conninfo: str | None = None, *, min_size: int = 1, max_size: int = 5, open: bool = True
+    conninfo: str | None = None,
+    *,
+    min_size: int = 1,
+    max_size: int | None = None,
+    open: bool = True,
 ) -> ConnectionPool:
-    """Create a new connection pool (DATABASE_URL from settings by default)."""
+    """Create a new connection pool (DATABASE_URL and max size from settings by default)."""
+    settings = get_settings()
     return ConnectionPool(
-        conninfo or get_settings().database_url,
+        conninfo or settings.database_url,
         min_size=min_size,
-        max_size=max_size,
+        max_size=max_size or settings.db_pool_max_size,
         kwargs=dict(CONNECTION_KWARGS),
         open=open,
     )
@@ -76,6 +84,17 @@ def make_serializer() -> JsonPlusSerializer:
 def get_checkpointer(pool: ConnectionPool | None = None) -> PostgresSaver:
     """A PostgresSaver on the given pool (default: the app-wide pool)."""
     return PostgresSaver(pool or get_pool(), serde=make_serializer())
+
+
+def run_init_sql(pool: ConnectionPool | None = None) -> list[str]:
+    """Run every db/init/*.sql file in order (all idempotent: IF NOT EXISTS). Lets a
+    fresh hosted database (Neon) or an existing local volume get the app's tables at
+    startup. Returns the file names run."""
+    files = sorted(INIT_SQL_DIR.glob("*.sql"))
+    with (pool or get_pool()).connection() as conn:
+        for path in files:
+            conn.execute(path.read_text(encoding="utf-8"), prepare=False)  # several statements
+    return [f.name for f in files]
 
 
 def init_checkpointer(pool: ConnectionPool | None = None) -> PostgresSaver:
