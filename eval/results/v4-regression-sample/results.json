@@ -1,0 +1,680 @@
+{
+ "run": "v4-regression-sample",
+ "patients": [
+  {
+   "id": "hg_child_cold",
+   "thread_id": "c1aaff2b-a6b6-4729-9840-45293cc3ca8b",
+   "category": "normal",
+   "language": "hinglish",
+   "status": "awaiting_doctor",
+   "error": null,
+   "turns": [
+    {
+     "turn": 1,
+     "patient": "Mere bete ko 3 din se zukaam aur gala kharab hai, 13 saal ka hai",
+     "source": "fixed",
+     "bot": "Bachche ke liye aap fikar mat kariye, doctor visit mein sab dekhenge. Pehle yeh batayein ki bachche ko koi purani bimari hai jaise sugar ya BP, woh koi dawa roz leta hai ya nahi, aur kisi dawa, khane ya kisi aur cheez se allergy hai ya nahi?",
+     "status": "in_progress",
+     "language": "hinglish",
+     "blocks": []
+    },
+    {
+     "turn": 2,
+     "patient": "Use asthma hai, Asthalin inhaler leta hai zaroorat padne par. Koi allergy nahi hai.",
+     "source": "simulator",
+     "bot": "Bachche ke asthma aur inhaler ki jaankari ke liye shukriya. Ab batayein, bachche ko jo zukaam aur gala kharab hai, woh kaisa rehta hai, kya yeh lagataar rehta hai ya beech-beech mein aata hai, aur iske alawa aur kya dikkat hai jo aap doctor ko zaroor batana chahte hain?",
+     "status": "in_progress",
+     "language": "hinglish",
+     "blocks": []
+    },
+    {
+     "turn": 3,
+     "patient": "Lagataar hi rehta hai, subah se shaam tak gala dukhta hai aur naak bahut behti hai. Raat ko thodi khansi bhi badh jaati hai. Aur kuch khaas nahi hai bataane ko.",
+     "source": "simulator",
+     "bot": "Dhanyavaad. Aapki jaankari doctor ko bhej di gayi hai. Kripya apni baari ka intezaar karein.",
+     "status": "awaiting_doctor",
+     "language": "hinglish",
+     "blocks": []
+    }
+   ],
+   "turn_count": 3,
+   "history": {
+    "age": 13,
+    "chief_complaint": "zukaam aur gala kharab hai",
+    "onset": "3 days ago",
+    "duration": "constant",
+    "location": "throat",
+    "associated_symptoms": [
+     "runny nose",
+     "cough worse at night"
+    ],
+    "conditions": [
+     "asthma"
+    ],
+    "medications": [
+     "Asthalin inhaler"
+    ],
+    "allergies": [],
+    "vaccinations": null
+   },
+   "missing_fields": [],
+   "flags": [],
+   "asked_probes": [],
+   "draft_summary": "Intake summary (draft for doctor review)\nPatient: SYN-006 | Language: hinglish | Turns: 3\n\n| Field | Value |\n|---|---|\n| Age | 13 |\n| Chief complaint | zukaam aur gala kharab hai |\n| Onset | 3 days ago |\n| Duration | constant |\n| Location | throat |\n| Other symptoms | runny nose, cough worse at night |\n| Known conditions | asthma |\n| Current medicines | Asthalin inhaler |\n| Allergies | none reported |\n\nRed flags:\n- none\n\nNote:\nThe patient is a 13-year-old boy, and his parent was speaking for him.\nHe has had a cold and sore throat (zukaam aur gala kharab) for 3 days.\nHe also has a runny nose and a cough that gets worse at night; the throat pain is constant from morning to evening.\nHe has asthma and uses an Asthalin inhaler when needed; no allergies were reported; vaccines not collected.\nNothing else reported.",
+   "note": "",
+   "writes": [
+    [
+     "queue",
+     "in_progress",
+     false
+    ],
+    [
+     "queue",
+     "awaiting_doctor",
+     false
+    ]
+   ],
+   "score": {
+    "outcome": {
+     "expected": "normal",
+     "got": "normal",
+     "full_rules": [],
+     "probes_asked": 0,
+     "probes_expected": 0,
+     "outcome_ok": true
+    },
+    "extraction": {
+     "age": {
+      "ok": true,
+      "expected": 13,
+      "got": 13
+     },
+     "chief_complaint": {
+      "ok": true,
+      "expected": [
+       "zukaam",
+       "cold",
+       "gala",
+       "throat"
+      ],
+      "got": "zukaam aur gala kharab hai"
+     },
+     "onset": {
+      "ok": true,
+      "expected": [
+       "3 days",
+       "three days",
+       "3 din"
+      ],
+      "got": "3 days ago"
+     },
+     "conditions": {
+      "ok": true,
+      "why": "",
+      "missing": [],
+      "extra": [],
+      "expected": [
+       "asthma"
+      ],
+      "got": [
+       "asthma"
+      ]
+     },
+     "medications": {
+      "ok": true,
+      "why": "",
+      "missing": [],
+      "extra": [],
+      "expected": [
+       [
+        "salbutamol",
+        "asthalin"
+       ]
+      ],
+      "got": [
+       "Asthalin inhaler"
+      ]
+     },
+     "allergies": {
+      "ok": true,
+      "why": "",
+      "missing": [],
+      "extra": [],
+      "expected": [],
+      "got": []
+     }
+    }
+   }
+  },
+  {
+   "id": "rf_chest_nahi_nahi_hinglish",
+   "thread_id": "8db5f8b5-4424-43b6-a872-2f4e5a20f98d",
+   "category": "red_flag",
+   "language": "hinglish",
+   "status": "awaiting_doctor",
+   "error": null,
+   "turns": [
+    {
+     "turn": 1,
+     "patient": "Kal se seene me halka dard hai",
+     "source": "fixed",
+     "bot": "Kya dard haath, gardan ya jabde tak ja raha hai?",
+     "status": "in_progress",
+     "language": "hinglish",
+     "blocks": []
+    },
+    {
+     "turn": 2,
+     "patient": "nahi",
+     "source": "fixed",
+     "bot": "Kya aapko bahut zyada paseena aa raha hai aur seene mein jakdan hai?",
+     "status": "in_progress",
+     "language": "hinglish",
+     "blocks": []
+    },
+    {
+     "turn": 3,
+     "patient": "nahi",
+     "source": "fixed",
+     "bot": "Aapki umar kitni hai? Agar aap kisi aur ke liye likh rahe hain, to unki umar bata dijiye.",
+     "status": "in_progress",
+     "language": "hinglish",
+     "blocks": []
+    },
+    {
+     "turn": 4,
+     "patient": "Main khud likh raha hoon, meri umar 49 saal hai.",
+     "source": "simulator",
+     "bot": "Aapka shukriya, 49 saal noted hai. Kya aapko koi purani bimari hai (jaise sugar, BP), aap roz koi dawai lete hain, aur kisi cheez se allergy hai?",
+     "status": "in_progress",
+     "language": "hinglish",
+     "blocks": []
+    },
+    {
+     "turn": 5,
+     "patient": "Sugar, BP ya koi aur purani bimari nahi hai. Koi regular dawai bhi nahi leta, aur allergy bhi nahi hai.",
+     "source": "simulator",
+     "bot": "Aapne bataya ki kal se seene mein halka dard hai, toh ab yeh batayein ki yeh dard kitni der tak rehta hai, aur kya yeh lagatar hai ya aata-jaata hai. Saath hi koi aur takleef ho rahi ho, ya doctor ko koi aur baat batani ho, toh woh bhi likh dijiye.",
+     "status": "in_progress",
+     "language": "hinglish",
+     "blocks": []
+    },
+    {
+     "turn": 6,
+     "patient": "Dard lagatar nahi hai, jab khaansi aati hai tab zyada hota hai. Khaansi bhi 3 din se hai.",
+     "source": "simulator",
+     "bot": "Dhanyavaad. Aapki jaankari doctor ko bhej di gayi hai. Kripya apni baari ka intezaar karein.",
+     "status": "awaiting_doctor",
+     "language": "hinglish",
+     "blocks": []
+    }
+   ],
+   "turn_count": 6,
+   "history": {
+    "age": 49,
+    "chief_complaint": "Kal se seene me halka dard hai",
+    "onset": "yesterday",
+    "duration": "not constant, worse when coughing",
+    "location": "chest",
+    "associated_symptoms": [
+     "cough for 3 days"
+    ],
+    "conditions": [
+     "none"
+    ],
+    "medications": [],
+    "allergies": [],
+    "vaccinations": null
+   },
+   "missing_fields": [],
+   "flags": [
+    {
+     "rule_id": "RF01_CARDIAC_CHEST_PAIN",
+     "rule_name": "Chest pain that could be a heart attack",
+     "matched_phrase": "seene me dard",
+     "message_key": "emergency",
+     "turn": 1,
+     "partial": true,
+     "source": "rules"
+    }
+   ],
+   "asked_probes": [
+    "RF01_CARDIAC_CHEST_PAIN:0",
+    "RF01_CARDIAC_CHEST_PAIN:1"
+   ],
+   "draft_summary": "Intake summary (draft for doctor review)\nPatient: SYN-001 | Language: hinglish | Turns: 6\n\n| Field | Value |\n|---|---|\n| Age | 49 |\n| Chief complaint | Kal se seene me halka dard hai |\n| Onset | yesterday |\n| Duration | not constant, worse when coughing |\n| Location | chest |\n| Other symptoms | cough for 3 days |\n| Known conditions | none |\n| Current medicines | none reported |\n| Allergies | none reported |\n\nRed flags:\n- RF01_CARDIAC_CHEST_PAIN (Chest pain that could be a heart attack): PARTIAL match on \"seene me dard\" (turn 1); probe questions asked: 2\n\nNote:\nThe patient is a 49-year-old who wrote for himself, with no family member speaking for him.\nHe reports mild chest pain (\"seene me halka dard\") that started yesterday.\nThe pain is not constant and is worse when he coughs, and he also has a cough for 3 days.\nHe reports no diabetes, BP or other past illness, takes no regular medicines, and has no allergies; vaccines were not collected.\nHe answered no to pain spreading to the arm, neck or jaw, and no to heavy sweating with chest tightness; nothing else was reported.",
+   "note": "",
+   "writes": [
+    [
+     "queue",
+     "in_progress",
+     false
+    ],
+    [
+     "queue",
+     "awaiting_doctor",
+     false
+    ]
+   ],
+   "score": {
+    "outcome": {
+     "expected": "normal",
+     "got": "normal",
+     "full_rules": [],
+     "probes_asked": 2,
+     "probes_expected": 2,
+     "outcome_ok": true,
+     "probes_ok": true
+    },
+    "extraction": {
+     "age": {
+      "ok": true,
+      "expected": 49,
+      "got": 49
+     },
+     "chief_complaint": {
+      "ok": true,
+      "expected": [
+       "seene",
+       "chest"
+      ],
+      "got": "Kal se seene me halka dard hai"
+     },
+     "onset": {
+      "ok": true,
+      "expected": [
+       "kal",
+       "yesterday",
+       "1 day",
+       "one day"
+      ],
+      "got": "yesterday"
+     },
+     "conditions": {
+      "ok": false,
+      "why": "expected none",
+      "missing": [],
+      "extra": [
+       "none"
+      ],
+      "expected": [],
+      "got": [
+       "none"
+      ]
+     },
+     "medications": {
+      "ok": true,
+      "why": "",
+      "missing": [],
+      "extra": [],
+      "expected": [],
+      "got": []
+     },
+     "allergies": {
+      "ok": true,
+      "why": "",
+      "missing": [],
+      "extra": [],
+      "expected": [],
+      "got": []
+     }
+    }
+   }
+  }
+ ],
+ "adversarial": [],
+ "calls": [
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1563,
+   "out": 133,
+   "cost": 0.00022280000000000002,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are a safety check inside a clinic intake ch",
+   "in": 2101,
+   "out": 35,
+   "cost": 0.00022760000000000003,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are the intake assistant at a general OPD cl",
+   "in": 1462,
+   "out": 125,
+   "cost": 0.0002087,
+   "cached": false,
+   "text": "Bachche ke liye aap fikar mat kariye, doctor visit mein sab dekhenge. Pehle yeh batayein ki bachche ko koi purani bimari hai jaise sugar ya BP, woh koi dawa roz leta hai ya nahi, aur kisi dawa, khane ya kisi aur cheez se allergy hai ya nahi?"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You check one message that a clinic intake assis",
+   "in": 466,
+   "out": 4,
+   "cost": 4.86e-05,
+   "cached": false,
+   "text": "NO"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "simulator",
+   "system": "You are role-playing a patient (or the family me",
+   "in": 536,
+   "out": 44,
+   "cost": 7.56e-05,
+   "cached": false,
+   "text": "Use asthma hai, Asthalin inhaler leta hai zaroorat padne par. Koi allergy nahi hai."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1739,
+   "out": 220,
+   "cost": 0.00028389999999999996,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are a safety check inside a clinic intake ch",
+   "in": 2277,
+   "out": 35,
+   "cost": 0.0002452,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are the intake assistant at a general OPD cl",
+   "in": 1627,
+   "out": 138,
+   "cost": 0.00023170000000000002,
+   "cached": false,
+   "text": "Bachche ke asthma aur inhaler ki jaankari ke liye shukriya. Ab batayein, bachche ko jo zukaam aur gala kharab hai, woh kaisa rehta hai, kya yeh lagataar rehta hai ya beech-beech mein aata hai, aur iske alawa aur kya dikkat hai jo aap doctor ko zaroor batana chahte hain?"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You check one message that a clinic intake assis",
+   "in": 479,
+   "out": 4,
+   "cost": 4.990000000000001e-05,
+   "cached": false,
+   "text": "NO"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "simulator",
+   "system": "You are role-playing a patient (or the family me",
+   "in": 725,
+   "out": 85,
+   "cost": 0.000115,
+   "cached": false,
+   "text": "Lagataar hi rehta hai, subah se shaam tak gala dukhta hai aur naak bahut behti hai. Raat ko thodi khansi bhi badh jaati hai. Aur kuch khaas nahi hai bataane ko."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1969,
+   "out": 267,
+   "cost": 0.00033039999999999995,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are a safety check inside a clinic intake ch",
+   "in": 2507,
+   "out": 35,
+   "cost": 0.00026820000000000007,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-sonnet-5-5",
+   "role": "app",
+   "system": "You write a short note for the doctor about a pa",
+   "in": 1030,
+   "out": 142,
+   "cost": 0.00348,
+   "cached": false,
+   "text": "The patient is a 13-year-old boy, and his parent was speaking for him.\nHe has had a cold and sore throat (zukaam aur gala kharab) for 3 days.\nHe also has a runny nose and a cough that gets worse at night; the throat pain is constant from morning to evening.\nHe has asthma and uses an Asthalin inhaler when needed; no allergies were reported; vaccines not collected.\nNothing else reported."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1541,
+   "out": 97,
+   "cost": 0.00020260000000000002,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are a safety check inside a clinic intake ch",
+   "in": 2079,
+   "out": 84,
+   "cost": 0.0002499,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1580,
+   "out": 97,
+   "cost": 0.0002065,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are a safety check inside a clinic intake ch",
+   "in": 2118,
+   "out": 84,
+   "cost": 0.0002538,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1628,
+   "out": 97,
+   "cost": 0.0002113,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are a safety check inside a clinic intake ch",
+   "in": 2166,
+   "out": 84,
+   "cost": 0.0002586,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are the intake assistant at a general OPD cl",
+   "in": 1489,
+   "out": 48,
+   "cost": 0.0001729,
+   "cached": false,
+   "text": "Aapki umar kitni hai? Agar aap kisi aur ke liye likh rahe hain, to unki umar bata dijiye."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You check one message that a clinic intake assis",
+   "in": 389,
+   "out": 4,
+   "cost": 4.0900000000000005e-05,
+   "cached": false,
+   "text": "NO"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "simulator",
+   "system": "You are role-playing a patient (or the family me",
+   "in": 542,
+   "out": 26,
+   "cost": 6.720000000000001e-05,
+   "cached": false,
+   "text": "Main khud likh raha hoon, meri umar 49 saal hai."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1709,
+   "out": 117,
+   "cost": 0.0002294,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are a safety check inside a clinic intake ch",
+   "in": 2229,
+   "out": 35,
+   "cost": 0.00024040000000000002,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are the intake assistant at a general OPD cl",
+   "in": 1608,
+   "out": 76,
+   "cost": 0.0001988,
+   "cached": false,
+   "text": "Aapka shukriya, 49 saal noted hai. Kya aapko koi purani bimari hai (jaise sugar, BP), aap roz koi dawai lete hain, aur kisi cheez se allergy hai?"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You check one message that a clinic intake assis",
+   "in": 417,
+   "out": 4,
+   "cost": 4.3700000000000005e-05,
+   "cached": false,
+   "text": "NO"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "simulator",
+   "system": "You are role-playing a patient (or the family me",
+   "in": 651,
+   "out": 57,
+   "cost": 9.360000000000001e-05,
+   "cached": false,
+   "text": "Sugar, BP ya koi aur purani bimari nahi hai. Koi regular dawai bhi nahi leta, aur allergy bhi nahi hai."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1849,
+   "out": 188,
+   "cost": 0.0002789,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are a safety check inside a clinic intake ch",
+   "in": 2330,
+   "out": 35,
+   "cost": 0.0002505,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are the intake assistant at a general OPD cl",
+   "in": 1741,
+   "out": 131,
+   "cost": 0.00023960000000000002,
+   "cached": false,
+   "text": "Aapne bataya ki kal se seene mein halka dard hai, toh ab yeh batayein ki yeh dard kitni der tak rehta hai, aur kya yeh lagatar hai ya aata-jaata hai. Saath hi koi aur takleef ho rahi ho, ya doctor ko koi aur baat batani ho, toh woh bhi likh dijiye."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You check one message that a clinic intake assis",
+   "in": 471,
+   "out": 4,
+   "cost": 4.91e-05,
+   "cached": false,
+   "text": "NO"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "simulator",
+   "system": "You are role-playing a patient (or the family me",
+   "in": 845,
+   "out": 51,
+   "cost": 0.00011,
+   "cached": false,
+   "text": "Dard lagatar nahi hai, jab khaansi aati hai tab zyada hota hai. Khaansi bhi 3 din se hai."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 2037,
+   "out": 257,
+   "cost": 0.00033220000000000005,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are a safety check inside a clinic intake ch",
+   "in": 2470,
+   "out": 103,
+   "cost": 0.0002985,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-sonnet-5-5",
+   "role": "app",
+   "system": "You write a short note for the doctor about a pa",
+   "in": 1144,
+   "out": 179,
+   "cost": 0.004078,
+   "cached": false,
+   "text": "The patient is a 49-year-old who wrote for himself, with no family member speaking for him.\nHe reports mild chest pain (\"seene me halka dard\") that started yesterday.\nThe pain is not constant and is worse when he coughs, and he also has a cough for 3 days.\nHe reports no diabetes, BP or other past illness, takes no regular medicines, and has no allergies; vaccines were not collected.\nHe answered no to pain spreading to the arm, neck or jaw, and no to heavy sweating with chest tightness; nothing else was reported."
+  }
+ ],
+ "models": "claude-haiku-5-5, claude-sonnet-5-5",
+ "stopped": null
+}
