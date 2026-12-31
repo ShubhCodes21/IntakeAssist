@@ -142,15 +142,20 @@ def test_one_trace_per_session_with_turns_nodes_and_generations(tmp_path, writes
     assert sorted(s.name for s in roots) == ["doctor-review"] + ["patient-turn"] * 4
 
     # a span per node, under its run
-    nodes = [s for s in spans if s.attributes[TYPE] == "span"]
+    nodes = [s for s in spans if s.attributes[TYPE] == "span" and s.name in NODE_NAMES]
     assert {s.name for s in nodes} == set(NODE_NAMES) - {"urgent_exit"}
     assert all(by_id[s.parent.span_id].attributes[TYPE] == "chain" for s in nodes)
+    # the second-layer red-flag classifier: a span per patient turn, inside red_flag_check
+    layer2 = [s for s in spans if s.name == "red_flag_classifier"]
+    assert len(layer2) == 4
+    assert {by_id[s.parent.span_id].name for s in layer2} == {"red_flag_check"}
 
     # a generation per LLM call, under the node that made it, with model and usage
     gens = [s for s in spans if s.attributes[TYPE] == "generation"]
-    assert len(gens) == sdk.calls == 11
+    assert len(gens) == sdk.calls == 15  # 11 + one classifier call per patient turn
     assert {by_id[g.parent.span_id].name for g in gens} == {
         "extract",
+        "red_flag_classifier",
         "ask_followup",
         "output_guard",
         "summarize",
@@ -176,7 +181,7 @@ def test_replay_from_cache_costs_nothing_and_never_calls_the_api(tmp_path, write
     _, sdk = _run_normal_intake(tmp_path, cache_only=True)
     assert sdk.calls == 0
     gens = [s for s in _spans(exp, client) if s.attributes[TYPE] == "generation"]
-    assert len(gens) == 11
+    assert len(gens) == 15
     for g in gens:
         assert json.loads(g.attributes["langfuse.observation.cost_details"]) == {
             "input": 0.0,

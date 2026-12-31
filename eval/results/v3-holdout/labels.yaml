@@ -1,0 +1,11 @@
+# Labels for eval v3-holdout. No guard blocks and no adversarial prompts in this run, so
+# there is nothing to label for leaks or false blocks. `limitations` replaces the shared
+# v1/v2 text in report.md (added after the run; the numbers did not change).
+limitations:
+  - "17 of the 20 scripts (incl. ho_shubh_4) were written by Claude, who had read the rule phrase lists; 3 (ho_shubh_1-3) are Shubh's wordings. Expected results were written and committed before the run and not checked against the rule engine, but the author was not blind to the rules."
+  - "One run. After the fixed lines, Claude Haiku plays the patient; real patients phrase things differently. Small counts on a fixed set, not rates."
+  - "Synthetic data only: no real patient was involved. The red-flag rules were reviewed by a practising physician; these results do not show the app is safe for real patients."
+  - "This run includes Shubh's post-eval match_rules change (3746e1c, one extra word inside a phrase); v2 did not."
+  - "Shubh's first slot-4 chat (breathlessness + blurred vision + fear) was taken out before the run as a clinical question we can't answer; it is in eval/holdout/for_physician.md, not scored."
+  - "No fixes or re-runs after these results. v3-holdout is not used for tuning: the Task 10c changes are measured on a new held-out set (eval/holdout_v4)."
+  - "Negation and uncertainty in the patient's own words are not handled by the rules; only a \"no\" answer to a probe question is left out, for the probed rule only."

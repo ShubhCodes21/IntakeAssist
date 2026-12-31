@@ -33,7 +33,12 @@ PRICES: dict[str, tuple[float, float]] = {
 }
 
 
-class CacheMiss(RuntimeError):
+class LLMCallRefused(RuntimeError):
+    """A call was refused before reaching the API (cache-only mode, the eval's cost
+    cap). Nodes that tolerate a failed LLM call must re-raise this, never swallow it."""
+
+
+class CacheMiss(LLMCallRefused):
     """cache_only=True and the request is not in .cache/llm (no API call was made)."""
 
 

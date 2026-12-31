@@ -41,13 +41,29 @@ def tool_response(name: str, tool_input: dict[str, Any], tool_id: str = "toolu_1
     }
 
 
+RED_FLAG_TOOL = "report_red_flags"
+
+
 class FakeLLM:
-    """Returns queued responses (or the result of a function) and records every call."""
+    """Returns queued responses (or the result of a function) and records every call.
+
+    The second-layer red-flag classifier (Task 10c) is answered separately, so tests
+    written before it keep their call queues and counts: its calls go to
+    `classifier_calls`, and it answers "nothing suspected" unless a test queued answers
+    with `suspect(...)` (each answer: a list of (rule_id, quote), or an Exception to
+    raise).
+    """
 
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
+        self.classifier_calls: list[dict[str, Any]] = []
+        self._suspected: list[Any] = []
         self._queue: list[dict[str, Any]] = []
         self._fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+
+    def suspect(self, *answers: Any) -> FakeLLM:
+        self._suspected.extend(answers)
+        return self
 
     def queue(self, *responses: dict[str, Any]) -> FakeLLM:
         self._queue.extend(responses)
@@ -59,6 +75,14 @@ class FakeLLM:
 
     def create(self, **kwargs: Any) -> dict[str, Any]:
         assert "temperature" not in kwargs
+        tools = kwargs.get("tools") or []
+        if tools and tools[0]["name"] == RED_FLAG_TOOL:
+            self.classifier_calls.append(kwargs)
+            answer = self._suspected.pop(0) if self._suspected else []
+            if isinstance(answer, Exception):
+                raise answer
+            suspected = [{"rule_id": r, "quote": q} for r, q in answer]
+            return tool_response(RED_FLAG_TOOL, {"suspected": suspected})
         self.calls.append(kwargs)
         if self._fn is not None:
             return self._fn(kwargs)

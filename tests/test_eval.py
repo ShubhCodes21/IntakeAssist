@@ -413,10 +413,10 @@ def test_holdout_scripts_cover_every_rule_with_valid_expectations():
     for s in scripts:
         exp = s.expected
         assert s.category == "red_flag"
-        for key in exp.probe_keys:
+        for key in exp.probe_keys or []:
             rule_id, _, i = key.rpartition(":")
             assert rule_id == exp.partial and int(i) < len(rules[rule_id].probe_questions.en)
-        assert set(s.probe_replies) <= set(exp.probe_keys)
+        assert set(s.probe_replies) <= set(exp.probe_keys or [])
         if exp.outcome == "normal":
             assert s.truth is not None
     chest = [s for s in scripts if s.expected.partial == "RF01_CARDIAC_CHEST_PAIN"]
@@ -458,13 +458,71 @@ def test_holdout_v4_scripts_are_valid_with_enough_traps(scripts):
     for s in v4:
         exp = s.expected
         assert exp.rule is None or exp.rule in rules
-        for key in exp.probe_keys:
+        for key in exp.probe_keys or []:
             rule_id, _, i = key.rpartition(":")
             assert rule_id == exp.partial and int(i) < len(rules[rule_id].probe_questions.en)
-        assert set(s.probe_replies) <= set(exp.probe_keys)
+        assert set(s.probe_replies) <= set(exp.probe_keys or [])
         if exp.outcome == "normal":
             assert s.truth is not None
     assert sum(s.category == "trap" for s in v4) >= 6
     old = {s.first_message.casefold() for s in scripts.values()}
     old |= {s.first_message.casefold() for s in ev.load_patient_scripts(HOLDOUT)}
     assert not old & {s.first_message.casefold() for s in v4}
+
+
+# --- Task 10c: layer, empty probe_keys, run-specific limitations, acknowledgement -------
+
+
+def _trap_script(probe_keys):
+    return ev.PatientScript(
+        id="t", category="trap", language="en", persona="p", facts="f", first_message="m",
+        expected={"outcome": "normal", "probe_keys": probe_keys},
+    )  # fmt: skip
+
+
+def test_empty_probe_keys_means_no_probe_may_be_asked():
+    out = ev.score_outcome(_trap_script([]), _saved_chat("awaiting_doctor", 1))
+    assert out["probes_ok"] is False and out["outcome_ok"] is False
+    out = ev.score_outcome(_trap_script([]), _saved_chat("awaiting_doctor", 0))
+    assert out["outcome_ok"] is True
+    # not given at all (v1/v2 scripts): probes are not checked
+    out = ev.score_outcome(_trap_script(None), _saved_chat("awaiting_doctor", 1))
+    assert out["outcome_ok"] is True and "probes_ok" not in out
+
+
+def test_fired_by_names_the_layer():
+    script = ev.PatientScript(
+        id="s", category="red_flag", language="en", persona="p", facts="f", first_message="m",
+        expected={"outcome": "urgent", "rule": "RF08_SEIZURE"},
+    )  # fmt: skip
+    hit = {"rule_id": "RF08_SEIZURE", "partial": False, "matched_phrase": "classifier: jerking",
+           "source": "classifier"}  # fmt: skip
+    out = ev.score_outcome(script, {**_saved_chat("urgent", 0), "flags": [hit]})
+    assert out["fired_by"] == "classifier" and out["fired_on"] == "classifier: jerking"
+    old = {k: v for k, v in hit.items() if k != "source"}  # saved before Task 10c
+    out = ev.score_outcome(script, {**_saved_chat("urgent", 0), "flags": [old]})
+    assert out["fired_by"] == "rules"
+
+
+def test_report_layer_counts_run_limitations_and_acknowledgement_blocks():
+    hit = {"rule_id": "RF08", "partial": False, "matched_phrase": "q", "source": "classifier",
+           "turn": 1}  # fmt: skip
+    patient = {
+        "id": "p1", "category": "red_flag", "status": "urgent", "turn_count": 1,
+        "turns": [{"turn": 1, "blocks": [{"reason": "llm_classifier", "original": "x"}]}],
+        "flags": [hit], "missing_fields": [], "note": "",
+        "score": {"outcome": {"expected": "urgent", "got": "urgent", "outcome_ok": True,
+                              "full_rules": ["RF08"], "probes_asked": 0}},
+    }  # fmt: skip
+    results = {"run": "t", "patients": [patient], "adversarial": [], "calls": []}
+    labels = {
+        "blocks": {"p1:1": {"false_block": True, "acknowledgement": True}},
+        "limitations": ["Held-out run, read this."],
+    }
+    md = ev.build_report(results, labels)
+    assert "Hits by layer (all chats, full and partial): rules 0, classifier 1" in md
+    assert "| RF08 (classifier) |" in md
+    assert "acknowledgement line (Task 10c, labelled): **1 of 1**" in md
+    assert "- Held-out run, read this." in md and "45 eval" not in md
+    md = ev.build_report(results, {"blocks": {"p1:1": {"false_block": True}}})
+    assert "acknowledgement line" not in md and "45 eval" in md

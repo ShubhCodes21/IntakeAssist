@@ -216,3 +216,55 @@ def test_v2_extract_prompt_rules():
     assert "only medicines the patient says they take now" in p
     assert "Never take a location from the assistant's question" in p
     assert "past illness the patient says is over" in p
+
+
+# --- Task 10c: never the same topics twice in a row; acknowledgement; "not known" ------
+
+VACC_ONLY = dict(DONE, age=60)  # 50+: only vaccinations missing
+
+
+def test_same_topics_are_not_asked_twice_in_a_row():
+    h = PatientHistory(**VACC_ONLY)
+    assert topics_to_ask({"patient_history": h}) == ["vaccinations"]
+    # vaccinations were just asked and are still missing -> the wrap-up instead
+    assert topics_to_ask({"patient_history": h, "last_topics": ["vaccinations"]}) == [
+        "duration", "location", "associated_symptoms", "anything_else",
+    ]  # fmt: skip
+    # ...and after the wrap-up, vaccinations may come up again
+    wrap = ["duration", "location", "associated_symptoms", "anything_else"]
+    assert topics_to_ask({"patient_history": h, "last_topics": wrap}) == ["vaccinations"]
+
+
+def test_repeated_group_moves_to_the_next_missing_group():
+    h = PatientHistory(chief_complaint="c", onset="o", age=60)
+    group = ["conditions", "medications", "allergies"]
+    assert topics_to_ask({"patient_history": h}) == group
+    assert topics_to_ask({"patient_history": h, "last_topics": group}) == ["vaccinations"]
+    h = PatientHistory(chief_complaint="c")
+    assert topics_to_ask({"patient_history": h, "last_topics": ["onset"]}) == ["age"]
+
+
+def test_ask_followup_records_last_topics_and_a_probe_clears_them(fake_llm):
+    fake_llm.queue(text_response("Which vaccines have you taken as an adult?"))
+    out = ask_followup({"patient_history": PatientHistory(**VACC_ONLY)})
+    assert out["last_topics"] == ["vaccinations"]
+    out = ask_followup(
+        {"patient_history": PatientHistory(**DONE), "flags": [_partial("RF01_CARDIAC_CHEST_PAIN")],
+         "last_topics": ["vaccinations"]}
+    )  # fmt: skip
+    assert out["last_topics"] == []
+
+
+def test_10c_followup_prompt_acknowledges_distress():
+    from intakeassist.prompts import ASK_FOLLOWUP_SYSTEM as p
+
+    assert "At most a few words of thanks or acknowledgement before the" in p
+    assert "describes pain, fear or distress, begin with a" in p
+    assert "Do not comment on how serious it is." in p
+
+
+def test_10c_extract_prompt_records_not_known():
+    from intakeassist.prompts import EXTRACT_SYSTEM as p
+
+    assert 'record that field as ["not known"]' in p
+    assert '"I don\'t know of any" means none: record [].' in p

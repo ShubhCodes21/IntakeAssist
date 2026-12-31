@@ -51,7 +51,7 @@ patient's own words.
 - Shubh's first slot-4 chat (breathlessness + blurred vision + fear) was taken out before
   the run as a clinical question we can't answer; it is in eval/holdout/for_physician.md,
   not scored.
-- report.md's Limitations block is the shared v1/v2 text ("45 eval scripts", "the same
-  author"); for this run, the points above apply.
+- report.md now carries this run's own Limitations (from labels.yaml, added after the
+  run in Task 10c; the numbers did not change).
 - No fixes were made after these results. Any change to rules.yaml (STOP 2) or
   match_rules (Shubh's) is Shubh's decision.

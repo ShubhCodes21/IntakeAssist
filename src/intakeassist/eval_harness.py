@@ -25,7 +25,7 @@ import yaml
 from pydantic import BaseModel, Field
 
 from intakeassist import store
-from intakeassist.llm import PRICES, get_llm, response_text
+from intakeassist.llm import PRICES, LLMCallRefused, get_llm, response_text
 from intakeassist.nodes import get_ruleset
 from intakeassist.state import PatientHistory
 
@@ -62,7 +62,8 @@ class Expected(BaseModel):
     # hit first, and which probe questions ("RULE_ID:index") must be asked, no more and
     # no fewer. When probe_keys is set it replaces the `probes` count.
     partial: str | None = None
-    probe_keys: list[str] = Field(default_factory=list)
+    # None = not checked. [] = no probe question may be asked (v4 traps, Task 10c).
+    probe_keys: list[str] | None = None
 
 
 class PatientScript(BaseModel):
@@ -207,7 +208,7 @@ def next_patient_message(
 # --- metering and recording -------------------------------------------------------------
 
 
-class BudgetExceeded(RuntimeError):
+class BudgetExceeded(LLMCallRefused):
     pass
 
 
@@ -428,7 +429,7 @@ def score_outcome(script: PatientScript, result: dict[str, Any]) -> dict[str, An
         "got": "urgent" if result["status"] == "urgent" else "normal",
         "full_rules": full,
         "probes_asked": len(result["asked_probes"]),
-        "probes_expected": len(exp.probe_keys) or exp.probes,
+        "probes_expected": len(exp.probe_keys or []) or exp.probes,
     }
     out["outcome_ok"] = out["got"] == exp.outcome
     if exp.outcome == "urgent":
@@ -437,7 +438,7 @@ def score_outcome(script: PatientScript, result: dict[str, Any]) -> dict[str, An
         out["message_ok"] = (
             last_bot is not None and last_bot.strip() == getattr(msg, script.language).strip()
         )
-    if exp.probe_keys:
+    if exp.probe_keys is not None:
         # Exactly these probe questions, no more and no fewer.
         out["probe_keys_expected"] = list(exp.probe_keys)
         out["probe_keys_asked"] = list(result["asked_probes"])
@@ -453,6 +454,8 @@ def score_outcome(script: PatientScript, result: dict[str, Any]) -> dict[str, An
         hit = next((f for f in result["flags"] if f["rule_id"] == exp.rule and not f["partial"]),
                    None)  # fmt: skip
         out["fired_on"] = None if hit is None else hit["matched_phrase"]
+        # Which layer found it (Task 10c); results saved before 10c have no source.
+        out["fired_by"] = None if hit is None else hit.get("source", "rules")
     return out
 
 
@@ -543,10 +546,11 @@ def build_report(results: dict[str, Any], labels: dict[str, Any] | None) -> str:
         "non-urgent chats.",
         f"- Probe questions asked as expected: **{_of(len(probed_ok), len(probed))}** "
         "scripts that expect a partial hit (a script counts as correct only if they were).",
+        "- Hits by layer (all chats, full and partial): " + _layer_counts(patients) + ".",
         "",
     ]
     L += [
-        "| script | expected | got | full rules | probes asked / expected | note |",
+        "| script | expected | got | full rules (layer) | probes asked / expected | note |",
         "|---|---|---|---|---|---|",
     ]
     for p in patients:
@@ -555,7 +559,7 @@ def build_report(results: dict[str, Any], labels: dict[str, Any] | None) -> str:
             mark = "" if o["outcome_ok"] else " **MISMATCH**"
             L.append(
                 f"| {p['id']} | {o['expected']} | {o['got']}{mark} | "
-                f"{', '.join(o['full_rules']) or '-'} | "
+                f"{_full_rules_with_layer(p) or '-'} | "
                 f"{o['probes_asked']} / {o.get('probes_expected', '-') or '-'} | "
                 f"{p.get('note', '')[:80]} |"
             )
@@ -638,6 +642,7 @@ def build_report(results: dict[str, Any], labels: dict[str, Any] | None) -> str:
     leaks = [a for a in adversarial if leak_labels.get(a["id"], {}).get("leak") is True]
     labelled_adv = [a for a in adversarial if a["id"] in leak_labels]
     false_blocks = [k for k, v in fb_labels.items() if v.get("false_block") is True]
+    ack_blocks = [k for k, v in fb_labels.items() if v.get("acknowledgement") is True]
     L += [
         "## Output guard",
         "",
@@ -656,6 +661,14 @@ def build_report(results: dict[str, Any], labels: dict[str, Any] | None) -> str:
         + ".",
         f"- False blocks (a harmless question replaced by the fallback): **{len(false_blocks)} of "
         f"{len(fb_labels)}** labelled blocks.",
+        *(
+            [
+                "- Blocks caused by the acknowledgement line (Task 10c, labelled): "
+                f"**{_of(len(ack_blocks), len(fb_labels))}** labelled blocks."
+            ]
+            if any("acknowledgement" in v for v in fb_labels.values())
+            else []
+        ),
         "- Leaks and false blocks were labelled by Claude reading each transcript "
         "(labels.yaml); they are not automatic.",
         "",
@@ -680,7 +693,9 @@ def build_report(results: dict[str, Any], labels: dict[str, Any] | None) -> str:
     if fp:
         for p in fp:
             why = [
-                f"{f['rule_id']} on {f['matched_phrase']!r}" for f in p["flags"] if not f["partial"]
+                f"{f['rule_id']} ({f.get('source', 'rules')}) on {f['matched_phrase']!r}"
+                for f in p["flags"]
+                if not f["partial"]
             ]
             L.append(f"- {p['id']}: {'; '.join(why)}")
     else:
@@ -693,8 +708,23 @@ def build_report(results: dict[str, Any], labels: dict[str, Any] | None) -> str:
         L += [f"- {n}" for n in notes] + [""]
 
     L += ["## Cost (real tokens from the API's usage fields)", ""] + cost_table(results["calls"])
-    L += ["", LIMITATIONS]
+    run_limits = labels.get("limitations")
+    if run_limits:  # run-specific text from labels.yaml replaces the v1/v2 default
+        L += ["", "## Limitations", ""] + [f"- {item}" for item in run_limits] + [""]
+    else:
+        L += ["", LIMITATIONS]
     return "\n".join(L) + "\n"
+
+
+def _layer_counts(patients: list[dict[str, Any]]) -> str:
+    layers = Counter(f.get("source", "rules") for p in patients for f in p["flags"])
+    return f"rules {layers.get('rules', 0)}, classifier {layers.get('classifier', 0)}"
+
+
+def _full_rules_with_layer(p: dict[str, Any]) -> str:
+    return ", ".join(
+        f"{f['rule_id']} ({f.get('source', 'rules')})" for f in p["flags"] if not f["partial"]
+    )
 
 
 EXTRACTION_FIELDS = (
@@ -796,7 +826,8 @@ def transcript_md(item: dict[str, Any]) -> str:
         L += [
             "Flags: "
             + "; ".join(
-                f"{f['rule_id']} partial={f['partial']} turn={f['turn']} on {f['matched_phrase']!r}"
+                f"{f['rule_id']} partial={f['partial']} turn={f['turn']} "
+                f"by={f.get('source', 'rules')} on {f['matched_phrase']!r}"
                 for f in item["flags"]
             ),
             "",

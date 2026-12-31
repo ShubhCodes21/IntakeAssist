@@ -36,7 +36,7 @@ from intakeassist import prompts, rule_engine, store
 from intakeassist.config import get_settings
 from intakeassist.guard import FALLBACK, regex_violation
 from intakeassist.language import classify_language
-from intakeassist.llm import get_llm, response_text, tool_input, tool_uses
+from intakeassist.llm import LLMCallRefused, get_llm, response_text, tool_input, tool_uses
 from intakeassist.probe_answers import classify_reply
 from intakeassist.rules_schema import Rule, RuleSet, load_rules
 from intakeassist.state import (
@@ -391,6 +391,142 @@ def probe_no_replies(state: IntakeState) -> dict[str, set[int]]:
     return excluded
 
 
+# --- second layer: Haiku red-flag classifier (Task 10c) -----------------------------
+
+CLASSIFIER_PATIENT_MESSAGES = 3  # the latest patient messages it reads
+CLASSIFIER_QUOTE_MAX_CHARS = 80
+RED_FLAG_TOOL_NAME = "report_red_flags"
+
+
+def red_flag_tool(ruleset: RuleSet) -> dict[str, Any]:
+    """Tool schema for the classifier's answer (rule ids limited to the ruleset's)."""
+    return {
+        "name": RED_FLAG_TOOL_NAME,
+        "description": "Report the warning signs the patient's words describe (may be empty).",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "suspected": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "rule_id": {"type": "string", "enum": [r.id for r in ruleset.rules]},
+                            "quote": {
+                                "type": "string",
+                                "description": "The patient's exact words.",
+                            },
+                        },
+                        "required": ["rule_id", "quote"],
+                    },
+                }
+            },
+            "required": ["suspected"],
+        },
+    }
+
+
+def classifier_window(messages: list[AnyMessage]) -> tuple[str, list[str]]:
+    """(transcript, patient texts) the classifier reads: the last few patient messages
+    and the assistant messages between them, starting with the assistant message just
+    before the earliest of them."""
+    humans = [i for i, m in enumerate(messages) if isinstance(m, HumanMessage)]
+    if not humans:
+        return "", []
+    start = humans[-CLASSIFIER_PATIENT_MESSAGES:][0]
+    if start > 0 and isinstance(messages[start - 1], AIMessage):
+        start -= 1
+    window = messages[start:]
+    return _transcript(window), [m.text for m in window if isinstance(m, HumanMessage)]
+
+
+def classify_red_flags(state: IntakeState, ruleset: RuleSet) -> list[tuple[str, str]]:
+    """Haiku reads the latest patient messages against one-line rule descriptions and
+    returns (rule_id, quote) pairs. A pair is kept only if the rule exists and the quote
+    is in the patient's own words (compared after rule_engine.normalize)."""
+    transcript, patient_texts = classifier_window(state.get("messages", []))
+    if not patient_texts:
+        return []
+    history = state.get("patient_history")
+    age = history.age if history is not None and history.age is not None else "not known"
+    rule_lines = "\n".join(
+        f"- {r.id}: {prompts.RULE_DESCRIPTIONS[r.id]}"
+        for r in ruleset.rules
+        if r.id in prompts.RULE_DESCRIPTIONS
+    )
+    tool = red_flag_tool(ruleset)
+    response = get_llm().create(
+        model=get_settings().haiku_model,
+        max_tokens=400,
+        thinking=NO_THINKING,
+        system=prompts.RED_FLAG_CHECK_SYSTEM.format(rule_lines=rule_lines),
+        messages=[
+            {
+                "role": "user",
+                "content": prompts.RED_FLAG_CHECK_USER.format(transcript=transcript, age=age),
+            }
+        ],
+        tools=[tool],
+        tool_choice={"type": "tool", "name": RED_FLAG_TOOL_NAME},
+    )
+    answer = tool_input(response, RED_FLAG_TOOL_NAME)
+    if answer is None:
+        raise RuntimeError("red-flag classifier: no tool call in the response")
+    known = {r.id for r in ruleset.rules}
+    said = [rule_engine.normalize(t) for t in patient_texts]
+    kept: list[tuple[str, str]] = []
+    for item in answer.get("suspected") or []:
+        rule_id = str(item.get("rule_id", ""))
+        quote = str(item.get("quote", "")).strip()
+        q = rule_engine.normalize(quote)
+        if rule_id not in known or not q or not any(q in s for s in said):
+            log.info("red-flag classifier: dropped %s (quote not in the patient's words)", rule_id)
+            continue
+        kept.append((rule_id, quote))
+    return kept
+
+
+def classifier_hits(
+    state: IntakeState, ruleset: RuleSet, hits: list[RedFlagHit], turn: int
+) -> list[RedFlagHit]:
+    """New hits from the second layer. It only ADDS: a rule already hit this turn (by
+    the rules, a probe answer or an earlier classifier partial) is left as it is. A
+    suspected rule with probe questions -> partial hit (ask its probes); without ->
+    full hit (RF10 carries the mental-health message from rules.yaml). If the call
+    fails, no hits are added and the failure is logged; a refused call (cache-only
+    mode, the eval's cost cap) is re-raised."""
+    with get_tracer().span("red_flag_classifier", input={"turn": turn}) as span:
+        try:
+            suspected = classify_red_flags(state, ruleset)
+        except LLMCallRefused:
+            raise
+        except Exception as exc:  # the rule result stands
+            log.warning("red-flag classifier failed (%s); keeping the rule result", exc)
+            span.update(output={"error": type(exc).__name__})
+            return []
+        span.update(output={"suspected": [r for r, _ in suspected]})
+    rules = {r.id: r for r in ruleset.rules}
+    taken = {h.rule_id for h in hits}
+    new: list[RedFlagHit] = []
+    for rule_id, quote in suspected:
+        if rule_id in taken:
+            continue
+        taken.add(rule_id)
+        rule = rules[rule_id]
+        new.append(
+            RedFlagHit(
+                rule_id=rule.id,
+                rule_name=rule.name,
+                matched_phrase=f"classifier: {quote[:CLASSIFIER_QUOTE_MAX_CHARS]}",
+                message_key=rule.message,
+                turn=turn,
+                partial=rule.probe_questions is not None,
+                source="classifier",
+            )
+        )
+    return new
+
+
 @traced_node
 def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
     """Run rule_engine.match_rules over all patient text + the extracted history.
@@ -403,6 +539,9 @@ def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
     A "no" reply to a probe question is left out of the text for the PROBED rule only
     (so "No, it is not going to my arm" does not complete the chest-pain combo); every
     other rule still sees the full text (see probe_no_replies).
+    Second layer (Task 10c): if no rule gave a full hit, a Haiku classifier may ADD hits
+    (see classifier_hits); its partial hits are carried to later turns so all their
+    probe questions get asked. It never removes a rule hit.
     Writes: `flags`, maybe `status`.
     """
     ruleset = get_ruleset()
@@ -421,6 +560,15 @@ def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
         h.rule_id == probe_hit.rule_id and not h.partial for h in hits
     ):
         hits = [h for h in hits if h.rule_id != probe_hit.rule_id] + [probe_hit]
+    if not any(not h.partial for h in hits):
+        taken = {h.rule_id for h in hits}
+        carried = [
+            h
+            for h in state.get("flags", [])
+            if h.source == "classifier" and h.partial and h.rule_id not in taken
+        ]
+        hits = hits + carried
+        hits = hits + classifier_hits(state, ruleset, hits, turn)
     # Keep the turn each rule FIRST fired (as partial or as full).
     first = {(h.rule_id, h.partial): h.turn for h in state.get("flags", [])}
     hits = [h.model_copy(update={"turn": first.get((h.rule_id, h.partial), h.turn)})
@@ -480,15 +628,29 @@ def topics_to_ask(state: IntakeState) -> list[str]:
 
     Once the required fields are done: the wrap-up, ONE message covering the missing
     optional fields + "anything else".
+    Never the same topics twice in a row (Task 10c): if the next group is exactly what
+    the last LLM-written question asked (`last_topics`), the next missing group is asked
+    instead, or the wrap-up if there is none. The field can come up again later.
     """
     history = state.get("patient_history") or PatientHistory()
+    wrapup = [*optional_missing(history), "anything_else"]
     missing = missing_fields(history)
-    if missing:
-        ordered = [f for f in ASK_ORDER if f in missing]
-        if ordered[0] in GROUPED:
-            return [f for f in ordered if f in GROUPED]
-        return [ordered[0]]
-    return [*optional_missing(history), "anything_else"]
+    if not missing:
+        return wrapup
+    groups: list[list[str]] = []
+    for f in ASK_ORDER:
+        if f not in missing:
+            continue
+        if f in GROUPED:
+            if not any(f in g for g in groups):
+                groups.append([g for g in ASK_ORDER if g in GROUPED and g in missing])
+        else:
+            groups.append([f])
+    last = state.get("last_topics") or []
+    for group in groups:
+        if group != last:
+            return group
+    return wrapup
 
 
 @traced_node
@@ -510,6 +672,7 @@ def ask_followup(state: IntakeState) -> dict:
         return {
             "messages": [_new_ai_message(question)],
             "asked_probes": [*state.get("asked_probes", []), key],
+            "last_topics": [],
         }
 
     patient_id = state.get("patient_id")
@@ -559,7 +722,7 @@ def ask_followup(state: IntakeState) -> dict:
     text = response_text(response)
     if not text:
         raise RuntimeError("ask_followup: the model returned no question")
-    out: dict[str, Any] = {"messages": [_new_ai_message(text)]}
+    out: dict[str, Any] = {"messages": [_new_ai_message(text)], "last_topics": fields}
     if "anything_else" in fields:
         out["wrapup_asked"] = True
     return out

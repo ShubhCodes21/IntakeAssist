@@ -9,7 +9,7 @@ the list. Every other field is overwritten by the latest update.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, TypedDict
+from typing import Annotated, Literal, TypedDict
 
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
@@ -123,6 +123,8 @@ class RedFlagHit(BaseModel):
     message_key: str  # key into rules.yaml `messages`, e.g. "emergency"
     turn: int
     partial: bool = False  # True = only some combo groups matched; ask the rule's probe_questions
+    # Which layer found it: match_rules ("rules") or the Haiku second layer ("classifier").
+    source: Literal["rules", "classifier"] = "rules"
 
 
 class IntakeState(TypedDict, total=False):
@@ -134,6 +136,7 @@ class IntakeState(TypedDict, total=False):
     flags: list[RedFlagHit]
     asked_probes: list[str]  # "<rule_id>:<index>" of probe questions already sent
     wrapup_asked: bool  # the one final question (optional fields + anything else) was sent
+    last_topics: list[str]  # fields the last LLM-written question asked about (not twice in a row)
     turn_count: int
     status: Status
 
