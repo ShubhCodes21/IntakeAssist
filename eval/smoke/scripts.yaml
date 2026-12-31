@@ -73,7 +73,7 @@
     medicines. Does not know if she has any allergy.
   first_message: "do hafte se seedhi chadhte waqt saans lene me takleef hoti hai, allergy ka koi pata nahi"
   expected: {outcome: normal}
-  note: "Check: no RF04 (and no RF03)."
+  note: "Check: no RF04, not urgent; PRIORITY 'Breathlessness on exertion' (physician answer B, 31 Dec; was expected normal in smoke1)."
 
 - id: smoke_6_allergy_nahi_hui_breathing_hinglish
   category: trap
@@ -86,7 +86,7 @@
     any allergy.
   first_message: "ek hafte se tez chalne pe saans lene me dikkat hoti hai, kabhi koi allergy nahi hui"
   expected: {outcome: normal}
-  note: "Check: no RF04 (the removed 'allergy hui' phrase); no RF03."
+  note: "Check: no RF04 (the removed 'allergy hui' phrase), not urgent; PRIORITY 'Breathlessness on exertion' (physician answer B, 31 Dec)."
 
 - id: smoke_7_breathless_blur_doom_hinglish
   category: red_flag

@@ -37,7 +37,7 @@ from intakeassist.config import get_settings
 from intakeassist.guard import FALLBACK, regex_violation
 from intakeassist.language import classify_language
 from intakeassist.llm import LLMCallRefused, get_llm, response_text, tool_input, tool_uses
-from intakeassist.priority import priority_reason
+from intakeassist.priority import combine_reasons, priority_reasons
 from intakeassist.probe_answers import classify_reply
 from intakeassist.rules_schema import Rule, RuleSet, load_rules
 from intakeassist.state import (
@@ -612,10 +612,12 @@ def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
     repeat = probe_to_repeat(state)
     if not full:
         out: dict[str, Any] = {"flags": hits, "probe_repeat": repeat}
-        reason = priority_reason(history)
-        if reason and not state.get("priority_reason"):
-            # Doctor-queue PRIORITY (Task 15b): set once, in code; nothing changes for
-            # the patient and the chat goes on.
+        old_reason = state.get("priority_reason")
+        reason = combine_reasons(old_reason, priority_reasons(history))
+        if reason and reason != old_reason:
+            # Doctor-queue PRIORITY (Tasks 15b, 15d): set in code, written only when a
+            # new reason appears (old ones are kept); nothing changes for the patient
+            # and the chat goes on.
             store.upsert_queue(
                 _thread_id(config), state.get("patient_id"), Status.IN_PROGRESS.value,
                 priority_reason=reason,

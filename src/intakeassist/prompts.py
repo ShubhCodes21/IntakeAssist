@@ -181,7 +181,9 @@ RULE_DESCRIPTIONS = {
         "sentence, blue lips, or breathless after walking only a few steps; or difficulty "
         "breathing together with blurred vision and a feeling that something bad is about "
         'to happen (all three). Ordinary breathlessness ("saans phoolti hai") alone does '
-        "not count."
+        "not count, and neither does breathlessness only on exertion such as climbing "
+        "stairs or walking fast. Breathlessness at rest, while talking, or after only a "
+        "few steps on flat ground does count."
     ),
     "RF04_ANAPHYLAXIS": (
         "Swelling of the lips, tongue or throat, or a tight or closing throat; or, soon "

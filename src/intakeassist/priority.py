@@ -18,6 +18,10 @@ HEADACHE_HIGH_BP = "Headache with known high BP"
 # Plain "BP" as the patient's own condition normally means high BP in India
 # (Shubh, 31 Dec 2026). The reason text keeps to the patient's own words.
 HEADACHE_BP_PROBLEM = "Headache with known BP problem"
+# Physician (31 Dec 2026, answer B): breathlessness ONLY on stairs / climbing / fast
+# walking finishes the intake and is PRIORITY for the doctor, not 108/112.
+BREATHLESS_ON_EXERTION = "Breathlessness on exertion"
+REASON_SEPARATOR = "; "
 
 _HEADACHE = re.compile(
     r"head\s?ache|head pain|pain in (?:my |his |her |the )?head"
@@ -37,6 +41,15 @@ _NOT_A_BP_PROBLEM = re.compile(
     r"|\b(?:medicine|medicines|medication|tablet|tablets|pill|pills|dawai|dawa|goli)\b"
     r"|दवा|दवाई|गोली"
 )
+# Text is normalize()d first: nukta dropped (सीढ़ी -> सीढी), chandrabindu -> anusvara.
+_BREATHLESS = re.compile(r"breath|\bdyspn|\bsaa?ns\b|\bsaa?nse\b|\bdam\s(?:phool|ful)|सांस|दम\sफूल")
+_EXERTION = re.compile(
+    r"\bstair|\bsteps\b|\bclimb|\buphill|walk(?:ing)?\s(?:fast|quickly|briskly)"
+    r"|(?:fast|brisk|quick)\s(?:walk|walking)|\bexert"
+    r"|\bs[ie]{1,2}dh[iy]|\bchadh|\bchadt|\bchadn|\bchadhai|\btez\s(?:chal|chalne|chalte)"
+    r"|सीढी|सीढि|चढ|तेज\s?चल"
+)
+_CLAUSE = re.compile(r"[,;.!?|।]")
 # An item that denies the sign, is about low / normal BP, or about someone else.
 _NOT_THE_PATIENTS = re.compile(
     r"\b(?:no|not|never|without|denies|nahi|nahin)\b|नहीं|\blow\b|\bnormal\b|लो\s?बीपी"
@@ -55,7 +68,49 @@ def _has(items: list[str], sign: re.Pattern[str], also_not: re.Pattern[str] | No
     return False
 
 
+def _breathless_on_exertion(items: list[str]) -> bool:
+    """Breathlessness and stairs / climbing / fast walking in the same clause of one
+    item, and that clause neither denies it nor is about someone else."""
+    for item in items:
+        for clause in _CLAUSE.split(normalize(item)):
+            if (
+                _BREATHLESS.search(clause)
+                and _EXERTION.search(clause)
+                and not _NOT_THE_PATIENTS.search(clause)
+            ):
+                return True
+    return False
+
+
+def priority_reasons(history: PatientHistory | None) -> list[str]:
+    """Every doctor-queue priority reason that applies, in a fixed order. Read only
+    from the patient's own complaint and reported symptoms (never denied symptoms or
+    medicines). Urgent always wins: the caller sets priority only without a full hit."""
+    reasons = []
+    headache = _headache_reason(history)
+    if headache:
+        reasons.append(headache)
+    if history is not None and _breathless_on_exertion(
+        [history.chief_complaint or "", *(history.associated_symptoms or [])]
+    ):
+        reasons.append(BREATHLESS_ON_EXERTION)
+    return reasons
+
+
+def combine_reasons(old: str | None, new: list[str]) -> str | None:
+    """Old reasons (kept: priority is sticky) plus any new ones, joined for display."""
+    out = [r for r in (old or "").split(REASON_SEPARATOR) if r]
+    out += [r for r in new if r not in out]
+    return REASON_SEPARATOR.join(out) or None
+
+
 def priority_reason(history: PatientHistory | None) -> str | None:
+    """All reasons joined with "; " (for example "Headache with known BP problem;
+    Breathlessness on exertion"), or None."""
+    return combine_reasons(None, priority_reasons(history))
+
+
+def _headache_reason(history: PatientHistory | None) -> str | None:
     """A reason when the history has a headache (chief complaint or other symptoms)
     AND a BP problem among the patient's own known conditions; else None.
     HEADACHE_HIGH_BP if the condition says high BP, HEADACHE_BP_PROBLEM if it says

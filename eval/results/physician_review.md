@@ -89,8 +89,19 @@ recomputed.
 
 In smoke test smoke1 (`eval/smoke/smoke1/`, real calls, not scored, not an eval), two
 patients who were breathless only on climbing stairs or walking fast got the emergency
-message: the AI check flagged RF03 (chats 5 and 6). Asked whether such patients should
-get a normal intake, she said **no**. So these two outcomes are not errors to fix, and
-RF03's rule and its AI-check description stay exactly as they are. Shubh has asked her
-whether they should be urgent or PRIORITY; nothing is built for that yet. No frozen
-eval is re-scored.
+message: the AI check flagged RF03 (chats 5 and 6).
+
+**Her answers:** such patients should not get an ordinary intake (first answer: "no");
+asked whether they should be urgent or PRIORITY, she answered **PRIORITY** (B): finish
+the intake and mark the case as priority for the doctor, not 108/112.
+
+So the expected result for smoke chats 5 and 6 is now PRIORITY, not urgent; their
+smoke1 outcome (urgent) was wrong. What changed (approved by Shubh, 31 Dec 2026):
+
+| what | change |
+|---|---|
+| AI-check description of RF03 | Last sentence replaced: "Ordinary breathlessness ("saans phoolti hai") alone does not count, and neither does breathlessness only on exertion such as climbing stairs or walking fast. Breathlessness at rest, while talking, or after only a few steps on flat ground does count." |
+| RF03 in rules.yaml | Unchanged (v0.5). |
+| PRIORITY | New reason "Breathlessness on exertion", set in code (en/hi/hinglish) when the patient's complaint or reported symptoms name breathlessness together with stairs, climbing or fast walking in the same phrase. Not when it is denied, or about a relative. Urgent always wins. A chat with both reasons shows both ("Headache with known BP problem; Breathlessness on exertion"). Nothing extra is shown to the patient. |
+
+No frozen eval is re-scored.

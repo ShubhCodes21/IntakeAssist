@@ -48,7 +48,8 @@ def upsert_queue(
 ) -> None:
     """Create or update the queue row. Pinning is sticky: an urgent case stays pinned.
     The owner is set when the row is created and never changes. A priority reason
-    (Task 15b) is sticky too: once set, later updates without one keep it."""
+    (Task 15b) is sticky too: once set, later updates without one keep it; the caller
+    passes the full list of reasons (old ones included) when a new one appears."""
     level = "priority" if priority_reason else None
     with _pool().connection() as conn:
         conn.execute(
@@ -64,8 +65,8 @@ def upsert_queue(
                    owner_id = COALESCE(intake_queue.owner_id, EXCLUDED.owner_id),
                    priority_level = COALESCE(intake_queue.priority_level,
                                              EXCLUDED.priority_level),
-                   priority_reason = COALESCE(intake_queue.priority_reason,
-                                              EXCLUDED.priority_reason),
+                   priority_reason = COALESCE(EXCLUDED.priority_reason,
+                                              intake_queue.priority_reason),
                    updated_at = now()
             """,
             (thread_id, patient_id, status, pinned, owner_id, level, priority_reason),

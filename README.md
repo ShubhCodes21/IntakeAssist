@@ -302,8 +302,11 @@ original ratings (3, 3, 4, 2, 4) are kept as they were.
 
 In smoke test smoke1 (real calls, not scored, not an eval) the AI check sent two
 patients who were breathless only on stairs or fast walking to the emergency message
-(RF03). Asked whether such patients should get a normal intake, she said no, so RF03 is
-unchanged; whether they should be urgent or PRIORITY is an open question to her.
+(RF03). Her answer: not an ordinary intake, but not 108/112 either: finish the intake
+and mark the case PRIORITY for the doctor. So the AI check's RF03 description now
+excludes breathlessness only on exertion (at rest, while talking, or after only a few
+steps on flat ground still counts), RF03 in rules.yaml is unchanged, and a new PRIORITY
+reason "Breathlessness on exertion" is set in code. A chat with two reasons shows both.
 
 **All of these changes (Tasks 15, 15b, 15c) came after the eval runs and are not
 measured by any of them.** The eval is frozen; v4-holdout measured the version before
@@ -420,13 +423,17 @@ Effects in v2:
   in rules.yaml yet.
 - **Post-eval changes not measured.** Everything from the physician's review (rules
   v0.4 and v0.5, the repeat-once for unclear safety answers, the summary-note format,
-  the PRIORITY level, the pain-level question) was made after all eval runs and is
+  the PRIORITY level and its reasons, the pain-level question, the narrower RF03
+  description in the AI check) was made after all eval runs and is
   checked by mocked tests only; v4-holdout measured the version before.
 - **Extraction.** A medicine taken only now and then ("Ek baar Pan 40 leta hoon")
   may not be recorded, and "no illness" was once recorded as "not known".
 - **Pain question can repeat what was said.** The pain-level question is skipped only
   when the patient has clearly graded the pain. In smoke test smoke1 a patient who had
   just said he couldn't sleep was still asked "Dard kitna hai…" once.
+- **Duration vs timing.** "Duration" should hold how long each episode lasts, but the
+  extractor sometimes puts when it happens there ("Mostly in the evening", smoke test
+  smoke2, chat 1).
 - **Language.** The bot sometimes answers a Hinglish chat in English.
 - **Not reviewed.** The extra keyword phrases proposed after v3 were not shown to the
   physician and are not in rules.yaml. Her reviews are in

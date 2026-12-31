@@ -151,3 +151,15 @@ def test_queue_order_urgent_then_priority_then_rest_and_priority_is_sticky(conn,
     assert got[1]["priority_level"] == "priority"
     assert got[1]["priority_reason"] == "Headache with known high BP"
     assert got[2]["priority_level"] is None
+
+
+def test_a_new_priority_reason_list_replaces_the_old_one(conn, rows):
+    owner = f"reasons-{uuid.uuid4().hex}"
+    tid = _thread(rows, owner)
+    store.upsert_queue(tid, None, "in_progress", priority_reason="Headache with known BP problem")
+    both = "Headache with known BP problem; Breathlessness on exertion"
+    store.upsert_queue(tid, None, "in_progress", priority_reason=both)
+    store.upsert_queue(tid, None, "awaiting_doctor")
+    got = [r for r in store.list_queue(500, only_owner=True, owner_id=owner)
+           if r["thread_id"] == tid]  # fmt: skip
+    assert got[0]["priority_reason"] == both and got[0]["priority_level"] == "priority"
