@@ -12,9 +12,32 @@ emergency guidance (NHS pages, cited per rule). Its red-flag rules and the list 
 warning signs its AI check looks for were reviewed by a practising physician
 (December 2026); she did not review or validate the AI check's decisions on any chat.
 
+## Live demo
+
+**<https://intakeassist-demo.onrender.com/>**
+
+- An access code is needed; it is available on request.
+- The first load can take about a minute: the free hosting sleeps when idle.
+- It is a demo with synthetic patients only. Not a medical service: do not enter real
+  health information. In an emergency call 108 or 112.
+
+## Screenshots
+
+Taken locally with the mock API (`scripts/ui_mock_api.py`): the real app and graph with
+a scripted fake LLM, so the bot's questions and the summary note are canned demo text.
+The emergency message and the pain question are the real approved texts.
+
+| Home | Patient chat |
+|---|---|
+| ![Home page with the four synthetic scenarios](docs/screenshots/01_landing.png) | ![Hinglish fever chat with the pain question](docs/screenshots/02_chat.png) |
+| **Urgent: fixed emergency message, chat closed** | **Doctor queue: urgent, priority, routine** |
+| ![Family-reported stroke signs end the chat with 108 / 112](docs/screenshots/03_urgent.png) | ![Doctor queue with URGENT, PRIORITY and routine cards](docs/screenshots/04a_doctor_queue.png) |
+| **Doctor review: draft and editable copy** | **After approval: the doctor's changes as a diff** |
+| ![Review of a knee-pain intake](docs/screenshots/04_doctor_review.png) | ![Approved summary with the diff](docs/screenshots/05_review_approved.png) |
+
 ## Status
 
-All planned parts are built and tested (701 tests, LLM calls mocked). Eval runs, in
+All planned parts are built and tested (787 tests, LLM calls mocked), and the demo is live. Eval runs, in
 order: v1 and v2 on 30 synthetic patient scripts and 15 adversarial prompts; two
 held-out red-flag sets written before their runs (v3-holdout, then v4-holdout after the
 second check was added); and a regression run of the v2 set (v4-regression). The eval
@@ -168,8 +191,8 @@ uv run streamlit run src/intakeassist/ui/app.py     # http://127.0.0.1:8502
   editable copy, and the diff after approval). Urgent cases are pinned first.
 - To work on the UI without any API cost, run `uv run python scripts/ui_mock_api.py`
   instead of uvicorn: the real app and graph with a scripted fake LLM and an in-memory
-  queue. Its questions and summary note are canned demo text. Screenshots made this way
-  are in `docs/screenshots/`.
+  queue. Its questions and summary note are canned demo text. The screenshots above
+  were made this way (`docs/screenshots/`).
 - API endpoints:
   - `POST /sessions`
   - `POST /sessions/{id}/messages`
@@ -185,7 +208,8 @@ uv run streamlit run src/intakeassist/ui/app.py     # http://127.0.0.1:8502
 A Docker image (`Dockerfile`, `scripts/start.sh`) and a Render blueprint
 (`render.yaml`) run the app as a public demo with an access code, a daily spend and
 session cap, per-visitor isolation and 24-hour cleanup (`DEMO_MODE=true`). The steps
-are in `docs/DEPLOY.md`. Not deployed yet.
+are in `docs/DEPLOY.md`. Deployed on Render (free plan, Singapore) with a Neon
+Postgres; see [Live demo](#live-demo).
 
 ## Langfuse tracing
 
