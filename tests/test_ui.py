@@ -286,3 +286,13 @@ def test_summary_markdown_keeps_line_breaks_but_not_in_the_table():
 
 def test_patient_text_is_escaped_in_card_markdown():
     assert style.md_escape("**x**") == "\\*\\*x\\*\\*"
+
+
+def test_landing_text_states_what_was_reviewed():
+    from intakeassist.ui.home import ABOUT
+
+    assert ABOUT.endswith(
+        "The bot never diagnoses, suggests medicines or gives doses. Its red-flag phrase "
+        "rules were reviewed by a practising physician; an additional AI check that can "
+        "only escalate has not been reviewed yet."
+    )
