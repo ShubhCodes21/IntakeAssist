@@ -65,6 +65,13 @@ class PatientHistory(BaseModel):
             "None = not asked yet; [] = patient says none."
         ),
     )
+    denied_symptoms: list[str] | None = Field(
+        None,
+        description=(
+            "Symptoms the patient explicitly said they do NOT have (smoke test, 31 Dec "
+            "2026). Shown to the doctor as 'denied: ...'; never passed to match_rules()."
+        ),
+    )
     pain_level: str | None = Field(
         None,
         description=(

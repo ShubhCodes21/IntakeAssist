@@ -60,7 +60,14 @@ from intakeassist.tools import (
 )
 from intakeassist.tracing import get_tracer
 
-LIST_FIELDS = ("associated_symptoms", "conditions", "medications", "allergies", "vaccinations")
+LIST_FIELDS = (
+    "associated_symptoms",
+    "conditions",
+    "medications",
+    "allergies",
+    "vaccinations",
+    "denied_symptoms",  # unioned; display only, never given to match_rules()
+)
 TEXT_FIELDS = ("chief_complaint", "onset", "duration", "location", "pain_level")
 # extract re-reads the whole chat each turn. These lists take the latest non-empty
 # extraction (no near-duplicates); allergies and medications keep the union, since
@@ -889,7 +896,21 @@ FIELD_LABELS = {
 }
 
 
+def _other_symptoms(history: PatientHistory) -> str:
+    """The "Other symptoms" row: what was reported, plus what the patient denied.
+    "not asked" only when neither came up."""
+    present, denied = history.associated_symptoms, history.denied_symptoms or []
+    parts = [", ".join(present)] if present else []
+    if denied:
+        parts.append("denied: " + ", ".join(denied))
+    if parts:
+        return "; ".join(parts)
+    return "none reported" if present is not None else "not asked"
+
+
 def _field_value(history: PatientHistory, field: str) -> str:
+    if field == "associated_symptoms":
+        return _other_symptoms(history)
     value = getattr(history, field)
     if value is None or (isinstance(value, str) and not value.strip()):
         return "not asked" if field in OPTIONAL_FIELDS else "not collected"

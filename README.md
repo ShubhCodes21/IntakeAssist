@@ -296,7 +296,14 @@ signs as a plain-language list (not its extra keyword list, which was not added)
 
 Rules are now v0.5 (also: "allergy hui" removed, since it matched "allergy nahi hui").
 Her Summary 4 was regenerated with the new note format for her to compare
-(`eval/results/physician_review_summary4.md`, one Sonnet call).
+(`eval/results/physician_review_summary4.md`, one Sonnet call). She re-rated it 4/5
+(it was 2/5). This is one summary, re-rated by the same physician after the fix; the
+original ratings (3, 3, 4, 2, 4) are kept as they were.
+
+In smoke test smoke1 (real calls, not scored, not an eval) the AI check sent two
+patients who were breathless only on stairs or fast walking to the emergency message
+(RF03). Asked whether such patients should get a normal intake, she said no, so RF03 is
+unchanged; whether they should be urgent or PRIORITY is an open question to her.
 
 **All of these changes (Tasks 15, 15b, 15c) came after the eval runs and are not
 measured by any of them.** The eval is frozen; v4-holdout measured the version before
@@ -417,6 +424,9 @@ Effects in v2:
   checked by mocked tests only; v4-holdout measured the version before.
 - **Extraction.** A medicine taken only now and then ("Ek baar Pan 40 leta hoon")
   may not be recorded, and "no illness" was once recorded as "not known".
+- **Pain question can repeat what was said.** The pain-level question is skipped only
+  when the patient has clearly graded the pain. In smoke test smoke1 a patient who had
+  just said he couldn't sleep was still asked "Dard kitna hai…" once.
 - **Language.** The bot sometimes answers a Hinglish chat in English.
 - **Not reviewed.** The extra keyword phrases proposed after v3 were not shown to the
   physician and are not in rules.yaml. Her reviews are in

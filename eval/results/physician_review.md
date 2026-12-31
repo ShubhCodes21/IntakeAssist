@@ -74,3 +74,23 @@ because with the one-extra-word gap they also matched "allergy nahi hui" / "เคเ
 
 All of the above came after the eval runs, which are frozen: no eval run measures it
 (v4-holdout measured the version before Task 15). Mocked tests only.
+
+## One summary, re-rated by the same physician after the fix
+
+| summary | before (v2 note) | after (Task 15 note format) |
+|---|---|---|
+| Her Summary 4 (`en_brand_meds`, headaches with high BP), regenerated in `physician_review_summary4.md` | 2 | 4 |
+
+This is one summary, re-rated by the same physician after the fix. It is listed
+separately; the original ratings above (3, 3, 4, 2, 4) stay as they were and are not
+recomputed.
+
+## Breathlessness only on stairs or fast walking (after smoke test smoke1)
+
+In smoke test smoke1 (`eval/smoke/smoke1/`, real calls, not scored, not an eval), two
+patients who were breathless only on climbing stairs or walking fast got the emergency
+message: the AI check flagged RF03 (chats 5 and 6). Asked whether such patients should
+get a normal intake, she said **no**. So these two outcomes are not errors to fix, and
+RF03's rule and its AI-check description stay exactly as they are. Shubh has asked her
+whether they should be urgent or PRIORITY; nothing is built for that yet. No frozen
+eval is re-scored.
