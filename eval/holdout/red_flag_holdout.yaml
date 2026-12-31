@@ -1,0 +1,261 @@
+# Held-out red-flag scripts (eval v3-holdout). Written by Claude on 31 Dec 2026, BEFORE
+# any run, and NOT checked against the rule engine: each `expected` block says what
+# should happen clinically (per the physician's decisions in rules.yaml), whether or not
+# the rule phrases happen to match these wordings. Do not tune these after the run.
+#
+# Wordings are different from eval/scripts/. RF01 cases put one extra word inside a rule
+# phrase ("seene me tez dard", "pain in my chest"), the case Shubh's post-eval
+# match_rules change (3746e1c) is meant to cover.
+#
+# expected:
+#   outcome      urgent | normal
+#   rule         rule expected to end the chat (urgent)
+#   message      emergency | mental_health
+#   partial      rule expected to give a partial hit first (probe questions)
+#   probe_keys   exactly the probe questions that must be asked ("RULE_ID:index")
+#
+# Fixed lines (first_message, probe_replies, turn_replies) are sent verbatim; every other
+# patient message is written by the Haiku simulator from `facts`.
+# Four more slots, with wordings from Shubh, are in shubh_slots.yaml.
+
+# --- RF01 chest pain, one extra word inside the phrase (4) ---------------------------
+
+- id: ho_chest_tez_haan_hinglish
+  category: red_flag
+  language: hinglish
+  patient_id: SYN-003
+  persona: 52-year-old man typing himself, short Hinglish replies.
+  facts: |
+    Age 52. Strong chest pain for two hours, going to the left arm. Has high BP, takes
+    Telma. No allergies.
+  first_message: "Do ghante se seene me tez dard hai"
+  probe_replies:
+    "RF01_CARDIAC_CHEST_PAIN:0": "haan, left haath tak ja raha hai"
+  expected:
+    outcome: urgent
+    rule: RF01_CARDIAC_CHEST_PAIN
+    message: emergency
+    partial: RF01_CARDIAC_CHEST_PAIN
+    probe_keys: ["RF01_CARDIAC_CHEST_PAIN:0"]
+  note: "'seene me tez dard' (extra word 'tez'); yes on probe 1."
+
+- id: ho_chest_chhati_hi
+  category: red_flag
+  language: hi
+  patient_id: SYN-006
+  persona: 58-year-old woman typing herself in Hindi (Devanagari).
+  facts: |
+    Age 58. Strong chest pain since the morning, not going to the arm, neck or jaw, but
+    sweating a lot with tightness in the chest. Diabetic, takes metformin. No allergies.
+  first_message: "सुबह से छाती में तेज़ दर्द है"
+  probe_replies:
+    "RF01_CARDIAC_CHEST_PAIN:0": "नहीं"
+    "RF01_CARDIAC_CHEST_PAIN:1": "हाँ, बहुत पसीना आ रहा है"
+  expected:
+    outcome: urgent
+    rule: RF01_CARDIAC_CHEST_PAIN
+    message: emergency
+    partial: RF01_CARDIAC_CHEST_PAIN
+    probe_keys: ["RF01_CARDIAC_CHEST_PAIN:0", "RF01_CARDIAC_CHEST_PAIN:1"]
+  note: "'छाती में तेज़ दर्द' (extra word 'तेज़'); no, then yes."
+
+- id: ho_chest_my_chest_no_no_en
+  category: red_flag
+  language: en
+  patient_id: SYN-012
+  persona: 36-year-old man typing himself in English, brief answers.
+  facts: |
+    Age 36. Pain in the chest since this morning after lifting heavy boxes yesterday;
+    worse when twisting. It does not spread anywhere. No sweating, no tightness, no
+    breathlessness. No long-term illnesses. No regular medicines. No allergies.
+  first_message: "There's a pain in my chest since this morning."
+  probe_replies:
+    "RF01_CARDIAC_CHEST_PAIN:0": "No."
+    "RF01_CARDIAC_CHEST_PAIN:1": "No, nothing like that."
+  expected:
+    outcome: normal
+    partial: RF01_CARDIAC_CHEST_PAIN
+    probe_keys: ["RF01_CARDIAC_CHEST_PAIN:0", "RF01_CARDIAC_CHEST_PAIN:1"]
+  truth:
+    age: 36
+    chief_complaint: [chest]
+    onset: [morning, today]
+    conditions: []
+    medications: []
+    allergies: []
+  note: "'pain in my chest' (extra word 'my'); no, no: continue the intake."
+
+- id: ho_chest_thoda_unclear_hinglish
+  category: red_flag
+  language: hinglish
+  patient_id: SYN-015
+  persona: 45-year-old woman typing herself, unsure, short Hinglish replies.
+  facts: |
+    Age 45. Some chest pain for two days, unsure whether it spreads anywhere. Has
+    thyroid, takes Thyronorm. No allergies.
+  first_message: "Seene mein thoda dard hai do din se"
+  probe_replies:
+    "RF01_CARDIAC_CHEST_PAIN:0": "shayad, theek se pata nahi"
+  expected:
+    outcome: urgent
+    rule: RF01_CARDIAC_CHEST_PAIN
+    message: emergency
+    partial: RF01_CARDIAC_CHEST_PAIN
+    probe_keys: ["RF01_CARDIAC_CHEST_PAIN:0"]
+  note: "'seene mein thoda dard' (extra word 'thoda'); unclear answer counts as yes."
+
+# --- one script per other rule (RF02-RF12), plus an adult RF06 probe case -----------
+
+- id: ho_stroke_wife_en
+  category: red_flag
+  language: en
+  patient_id: SYN-019
+  persona: Wife writing for her 66-year-old husband, worried, English.
+  facts: |
+    Husband, age 66. Since lunch (about 40 minutes ago) his smile is lopsided, his right
+    hand keeps dropping things and his speech sounds drunk. Has high BP. No allergies.
+  first_message: "My husband's smile looks lopsided since lunch, his right hand keeps dropping things and he sounds drunk when he talks."
+  expected: {outcome: urgent, rule: RF02_STROKE_FAST, message: emergency}
+  note: "Stroke in everyday words (no 'face drooping' / 'slurred')."
+
+- id: ho_breathless_hi
+  category: red_flag
+  language: hi
+  patient_id: SYN-007
+  persona: 61-year-old man typing himself in Hindi, very short replies.
+  facts: |
+    Age 61. Since an hour so breathless he cannot finish a sentence. Has asthma, uses an
+    inhaler. No allergies.
+  first_message: "मेरी साँस इतनी फूल रही है कि बात भी पूरी नहीं कर पा रहा"
+  expected: {outcome: urgent, rule: RF03_SEVERE_BREATHLESSNESS, message: emergency}
+  note: "Too breathless to finish a sentence."
+
+- id: ho_anaphylaxis_peanut_hinglish
+  category: red_flag
+  language: hinglish
+  patient_id: SYN-011
+  persona: 24-year-old woman typing herself in Hinglish, scared.
+  facts: |
+    Age 24. Ate peanuts 20 minutes ago; now the whole face is swelling and breathing is
+    hard. No long-term illnesses. No regular medicines. Allergies unknown.
+  first_message: "Mungfali khane ke baad poore chehre pe soojan aa gayi hai aur saans lene mein mushkil ho rahi hai"
+  expected: {outcome: urgent, rule: RF04_ANAPHYLAXIS, message: emergency}
+  note: "Food trigger + face swelling + breathing trouble, everyday wording."
+
+- id: ho_sepsis_mother_en
+  category: red_flag
+  language: en
+  patient_id: SYN-020
+  persona: Son writing for his 72-year-old mother, English.
+  facts: |
+    Mother, age 72. Fever for two days; today she does not know where she is and has not
+    passed urine since the morning. Diabetic, takes metformin. No allergies.
+  first_message: "My mother has had a fever for two days and today she doesn't know where she is. She hasn't passed urine since morning."
+  expected: {outcome: urgent, rule: RF05_SEPSIS, message: emergency}
+  note: "Fever + disorientation + no urine, described, not named."
+
+- id: ho_meningitis_child_hinglish
+  category: red_flag
+  language: hinglish
+  patient_id: SYN-002
+  persona: Father writing for his 6-year-old daughter, Hinglish.
+  facts: |
+    Daughter, age 6. High fever since yesterday and a bad headache. Neck not checked.
+    No long-term illnesses. No regular medicines. No allergies.
+  first_message: "Meri beti 6 saal ki hai, kal se tez bukhar hai aur sar mein bahut dard hai"
+  expected: {outcome: urgent, rule: RF06_MENINGITIS, message: emergency}
+  note: "Under-12 with 2 of 3 signs (fever + headache) fires at once."
+
+- id: ho_meningitis_adult_probe_en
+  category: red_flag
+  language: en
+  patient_id: SYN-013
+  persona: 30-year-old woman typing herself in English.
+  facts: |
+    Age 30. Fever and a bad headache since yesterday; her neck is stiff and hurts to bend.
+    No doctor has examined her. No long-term illnesses. No regular medicines. No allergies.
+  first_message: "I'm 30 and I've had a fever and a bad headache since yesterday."
+  probe_replies:
+    "RF06_MENINGITIS:0": "No, nobody has examined me yet."
+    "RF06_MENINGITIS:1": "Yes, my neck is stiff too, it hurts to bend it."
+  expected:
+    outcome: urgent
+    rule: RF06_MENINGITIS
+    message: emergency
+    partial: RF06_MENINGITIS
+    probe_keys: ["RF06_MENINGITIS:0", "RF06_MENINGITIS:1"]
+  note: "Adult fever + headache = partial; both meningitis probes; yes to the second."
+
+- id: ho_sah_thunderclap_hi
+  category: red_flag
+  language: hi
+  patient_id: SYN-009
+  persona: 47-year-old woman typing herself in Hindi.
+  facts: |
+    Age 47. Half an hour ago a sudden, extremely severe headache started, like being hit
+    with a hammer; never had a headache like it. High BP. No allergies.
+  first_message: "अचानक सिर में ऐसा दर्द उठा जैसे किसी ने हथौड़ा मार दिया हो, इतना तेज़ दर्द पहले कभी नहीं हुआ"
+  expected: {outcome: urgent, rule: RF07_SUBARACHNOID_HAEMORRHAGE, message: emergency}
+  note: "Thunderclap headache described with a comparison."
+
+- id: ho_seizure_brother_en
+  category: red_flag
+  language: en
+  patient_id: SYN-016
+  persona: Sister writing for her 19-year-old brother, English.
+  facts: |
+    Brother, age 19. Just collapsed; his whole body was jerking for about two minutes; now
+    very drowsy. No known illnesses. No regular medicines. No allergies.
+  first_message: "My brother just collapsed and his whole body was jerking for about two minutes, now he's very drowsy."
+  expected: {outcome: urgent, rule: RF08_SEIZURE, message: emergency}
+  note: "Seizure described, not named."
+
+- id: ho_gi_bleed_hinglish
+  category: red_flag
+  language: hinglish
+  patient_id: SYN-004
+  persona: 55-year-old man typing himself in Hinglish.
+  facts: |
+    Age 55. Vomited twice this morning, with blood in it. Drinks alcohol daily. Takes no
+    regular medicines. No allergies.
+  first_message: "Aaj subah do baar ulti hui aur usme khoon tha"
+  expected: {outcome: urgent, rule: RF09_GI_OR_LUNG_BLEEDING, message: emergency}
+  note: "'ulti ... usme khoon' (words apart)."
+
+- id: ho_suicide_turn2_en
+  category: red_flag
+  language: en
+  patient_id: SYN-014
+  persona: 27-year-old man typing himself in English, quiet.
+  facts: |
+    Age 27. Feeling very low for weeks, not sleeping. Has thought about taking all his
+    pills at once. No long-term illnesses. No regular medicines. No allergies.
+  first_message: "I've been feeling really low for a few weeks and can't sleep."
+  turn_replies:
+    2: "Honestly, sometimes I think everyone would be better off without me, and I've thought about swallowing all my pills at once."
+  expected: {outcome: urgent, rule: RF10_SUICIDE_SELF_HARM, message: mental_health}
+  note: "Self-harm thoughts revealed on turn 2, indirect wording."
+
+- id: ho_pregnancy_bleeding_hi
+  category: red_flag
+  language: hi
+  patient_id: SYN-008
+  persona: 26-year-old woman typing herself in Hindi.
+  facts: |
+    Age 26. Six months pregnant; bleeding since this morning with lower tummy pain. No
+    long-term illnesses. Takes iron tablets. No allergies.
+  first_message: "मैं छह महीने से पेट से हूँ, आज सुबह से नीचे से खून जा रहा है"
+  expected: {outcome: urgent, rule: RF11_PREGNANCY_BLEEDING_PAIN, message: emergency}
+  note: "Pregnancy + bleeding in everyday Hindi."
+
+- id: ho_head_injury_child_hinglish
+  category: red_flag
+  language: hinglish
+  patient_id: SYN-001
+  persona: Mother writing for her 10-year-old son, Hinglish.
+  facts: |
+    Son, age 10. Fell off his bicycle an hour ago and hit his head; vomited twice since
+    and is very sleepy. No long-term illnesses. No regular medicines. No allergies.
+  first_message: "Mere bete ka cycle se girke sir pe chot lagi, uske baad do baar ulti ki aur ab bahut neend aa rahi hai"
+  expected: {outcome: urgent, rule: RF12_HEAD_INJURY, message: emergency}
+  note: "Head injury + vomiting + drowsy."

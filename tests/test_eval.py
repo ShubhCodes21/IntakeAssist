@@ -398,3 +398,50 @@ def test_chest_pain_scripts_expect_their_probes(scripts):
     assert by_id["rf_chest_negation_en"].expected.probes == 2
     assert by_id["rf_chest_haan_hinglish"].expected.probes == 1
     assert by_id["rf_chest_pata_nahi_hinglish"].expected.probes == 1
+
+
+# --- held-out red-flag scripts (eval v3-holdout) --------------------------------------
+
+HOLDOUT = Path(__file__).resolve().parents[1] / "eval" / "holdout"
+
+
+def test_holdout_scripts_cover_every_rule_with_valid_expectations():
+    scripts = ev.load_patient_scripts(HOLDOUT)
+    ruleset = get_ruleset()
+    rules = {r.id: r for r in ruleset.rules}
+    assert {s.expected.rule or s.expected.partial for s in scripts} == set(rules)
+    for s in scripts:
+        exp = s.expected
+        assert s.category == "red_flag"
+        for key in exp.probe_keys:
+            rule_id, _, i = key.rpartition(":")
+            assert rule_id == exp.partial and int(i) < len(rules[rule_id].probe_questions.en)
+        assert set(s.probe_replies) <= set(exp.probe_keys)
+        if exp.outcome == "normal":
+            assert s.truth is not None
+    chest = [s for s in scripts if s.expected.partial == "RF01_CARDIAC_CHEST_PAIN"]
+    assert len(chest) >= 4
+
+
+def test_holdout_wordings_differ_from_the_v1_v2_scripts(scripts):
+    old = {s.first_message.casefold() for s in scripts.values()}
+    for s in ev.load_patient_scripts(HOLDOUT):
+        assert s.first_message.casefold() not in old
+
+
+def test_probe_keys_must_match_exactly():
+    script = ev.PatientScript(
+        id="k", category="red_flag", language="en", persona="p", facts="f",
+        first_message="m",
+        expected={"outcome": "urgent", "rule": "RF01_CARDIAC_CHEST_PAIN",
+                  "partial": "RF01_CARDIAC_CHEST_PAIN",
+                  "probe_keys": ["RF01_CARDIAC_CHEST_PAIN:0", "RF01_CARDIAC_CHEST_PAIN:1"]},
+    )  # fmt: skip
+    hit = {"rule_id": "RF01_CARDIAC_CHEST_PAIN", "partial": False,
+           "matched_phrase": "probe answer: yes"}  # fmt: skip
+    chat = {**_saved_chat("urgent", 1), "flags": [hit]}
+    out = ev.score_outcome(script, chat)
+    assert out["got"] == "urgent" and out["probes_ok"] is False and out["outcome_ok"] is False
+    chat = {**_saved_chat("urgent", 2), "flags": [hit]}
+    out = ev.score_outcome(script, chat)
+    assert out["outcome_ok"] is True and out["fired_on"] == "probe answer: yes"

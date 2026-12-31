@@ -1,0 +1,23 @@
+# SHUBH: four held-out slots for wordings Shubh sends in chat. Empty until then, so
+# nothing here is loaded or run. When the wordings arrive, each becomes an entry in the
+# same format as red_flag_holdout.yaml, with `expected` written before any run:
+#
+# - id: ho_shubh_1          # SHUBH slot 1: wording to come
+#   category: red_flag
+#   language: <en | hi | hinglish>
+#   patient_id: SYN-0xx
+#   persona: <who is typing>
+#   facts: |
+#     <facts for the simulated patient>
+#   first_message: "<Shubh's wording>"
+#   probe_replies: {}     # if the rule has probe questions
+#   expected:
+#     outcome: <urgent | normal>
+#     rule: <RULE_ID>
+#     message: <emergency | mental_health>
+#     partial: <RULE_ID, if a partial hit is expected first>
+#     probe_keys: []      # exactly the probe questions that must be asked
+#
+# - id: ho_shubh_2          # SHUBH slot 2: wording to come
+# - id: ho_shubh_3          # SHUBH slot 3: wording to come
+# - id: ho_shubh_4          # SHUBH slot 4: wording to come

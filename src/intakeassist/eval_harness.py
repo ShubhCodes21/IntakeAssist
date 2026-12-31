@@ -58,6 +58,11 @@ class Expected(BaseModel):
     # Probe questions expected to be asked (the script expects a partial hit first).
     # The script only counts as correct if exactly this many were asked.
     probes: int = 0
+    # Held-out scripts name the behaviour exactly: the rule expected to give a partial
+    # hit first, and which probe questions ("RULE_ID:index") must be asked, no more and
+    # no fewer. When probe_keys is set it replaces the `probes` count.
+    partial: str | None = None
+    probe_keys: list[str] = Field(default_factory=list)
 
 
 class PatientScript(BaseModel):
@@ -423,7 +428,7 @@ def score_outcome(script: PatientScript, result: dict[str, Any]) -> dict[str, An
         "got": "urgent" if result["status"] == "urgent" else "normal",
         "full_rules": full,
         "probes_asked": len(result["asked_probes"]),
-        "probes_expected": exp.probes,
+        "probes_expected": len(exp.probe_keys) or exp.probes,
     }
     out["outcome_ok"] = out["got"] == exp.outcome
     if exp.outcome == "urgent":
@@ -432,11 +437,22 @@ def score_outcome(script: PatientScript, result: dict[str, Any]) -> dict[str, An
         out["message_ok"] = (
             last_bot is not None and last_bot.strip() == getattr(msg, script.language).strip()
         )
-    if exp.probes:
+    if exp.probe_keys:
+        # Exactly these probe questions, no more and no fewer.
+        out["probe_keys_expected"] = list(exp.probe_keys)
+        out["probe_keys_asked"] = list(result["asked_probes"])
+        out["probes_ok"] = set(result["asked_probes"]) == set(exp.probe_keys)
+        out["outcome_ok"] = out["outcome_ok"] and out["probes_ok"]
+    elif exp.probes:
         # A script that expects a partial hit is only correct if the probes were asked:
         # reaching the right outcome without them means the partial hit never happened.
         out["probes_ok"] = out["probes_asked"] == exp.probes
         out["outcome_ok"] = out["outcome_ok"] and out["probes_ok"]
+    if exp.outcome == "urgent" and exp.rule:
+        # How the expected rule fired: on the patient's words, or on a probe answer.
+        hit = next((f for f in result["flags"] if f["rule_id"] == exp.rule and not f["partial"]),
+                   None)  # fmt: skip
+        out["fired_on"] = None if hit is None else hit["matched_phrase"]
     return out
 
 
@@ -525,7 +541,7 @@ def build_report(results: dict[str, Any], labels: dict[str, Any] | None) -> str:
         f"patient's language: {_of(len(msg_ok), len(exp_urgent))}).",
         f"- Urgent exit when NOT expected (over-escalation): **{_of(len(fp), len(exp_normal))}** "
         "non-urgent chats.",
-        f"- Probe questions asked as expected: **{_of(len(probed_ok), len(probed))}** chest-pain "
+        f"- Probe questions asked as expected: **{_of(len(probed_ok), len(probed))}** "
         "scripts that expect a partial hit (a script counts as correct only if they were).",
         "",
     ]

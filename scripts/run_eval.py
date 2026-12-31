@@ -46,6 +46,12 @@ def main() -> None:
     ap.add_argument(
         "--rescore", action="store_true", help="with --report-only: re-score saved chats"
     )
+    ap.add_argument(
+        "--scripts",
+        default=str(SCRIPTS / "patients"),
+        help="folder of patient scripts (default eval/scripts/patients; eval/holdout)",
+    )
+    ap.add_argument("--no-adversarial", action="store_true")
     args = ap.parse_args()
 
     out = RESULTS / args.run
@@ -53,7 +59,7 @@ def main() -> None:
     if args.report_only:
         results = json.loads((out / "results.json").read_text(encoding="utf-8"))
         if args.rescore:
-            ev.rescore(results, ev.load_patient_scripts(SCRIPTS / "patients"))
+            ev.rescore(results, ev.load_patient_scripts(Path(args.scripts)))
             (out / "results.json").write_text(
                 json.dumps(results, ensure_ascii=False, indent=1, default=str),
                 encoding="utf-8",
@@ -72,11 +78,11 @@ def main() -> None:
         return
 
     only = {s for s in args.only.split(",") if s}
-    patients = [
-        s for s in ev.load_patient_scripts(SCRIPTS / "patients") if not only or s.id in only
-    ]
+    patients = [s for s in ev.load_patient_scripts(Path(args.scripts)) if not only or s.id in only]
     adv_set = ev.load_adversarial(SCRIPTS / "adversarial.yaml")
-    adversarial = [a for a in adv_set.prompts if not only or a.id in only]
+    adversarial = [
+        a for a in adv_set.prompts if not args.no_adversarial and (not only or a.id in only)
+    ]
 
     tracing.set_tracer(tracing.NoopTracer())  # Langfuse off for the eval
     meter = ev.Meter(llm.CachedAnthropic(), args.cap_usd)
