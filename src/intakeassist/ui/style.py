@@ -67,10 +67,16 @@ def question_counter(messages: list[dict]) -> str:
     return f"question {min(max(asked, 1), MAX_TURNS)} of up to {MAX_TURNS}"
 
 
+def priority_reason(item: dict, session: dict | None) -> str | None:
+    return item.get("priority_reason") or (session or {}).get("priority_reason")
+
+
 def case_kind(item: dict, session: dict | None) -> str:
-    """urgent | safety | routine, for the queue badge."""
+    """urgent | priority | safety | routine, for the queue badge."""
     if item.get("pinned") or item.get("status") == "urgent":
         return "urgent"
+    if priority_reason(item, session):
+        return "priority"
     if session and (session.get("asked_probes") or any(f["partial"] for f in session["flags"])):
         return "safety"
     return "routine"
@@ -78,6 +84,7 @@ def case_kind(item: dict, session: dict | None) -> str:
 
 KIND_BADGES = {
     "urgent": ("URGENT", "red"),
+    "priority": ("PRIORITY", "violet"),
     "safety": ("Safety questions asked", "orange"),
     "routine": ("Routine", "gray"),
 }

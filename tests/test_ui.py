@@ -292,7 +292,22 @@ def test_landing_text_states_what_was_reviewed():
     from intakeassist.ui.home import ABOUT
 
     assert ABOUT.endswith(
-        "The bot never diagnoses, suggests medicines or gives doses. Its red-flag phrase "
-        "rules were reviewed by a practising physician; an additional AI check that can "
-        "only escalate has not been reviewed yet."
+        "The bot never diagnoses, suggests medicines or gives doses. Its red-flag rules "
+        "and the list of warning signs its AI check looks for were reviewed by a "
+        "practising physician."
     )
+
+
+def test_priority_card_and_review_show_the_reason(monkeypatch):
+    q = [{**Q[1], "priority_level": "priority", "priority_reason": "Headache with known high BP"}]
+    sess = session("awaiting_doctor", awaiting=True, draft="Draft.")
+    sess["priority_reason"] = "Headache with known high BP"
+    FakeApi(monkeypatch, queue=q, sess=sess)
+    at = page("doctor_queue.py").run()
+    md = [m.value for m in at.markdown]
+    assert ":violet-badge[PRIORITY]" in md
+    assert "**Priority:** Headache with known high BP" in md
+    at.button(key="open-t-1").click().run()
+    assert "**Priority for the doctor:** Headache with known high BP" in [
+        m.value for m in at.markdown
+    ]

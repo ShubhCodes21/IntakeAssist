@@ -15,7 +15,7 @@ matched here by its content to the saved v2 chat.
 |---|---|---|---|---|
 | 1 | 70-year-old, knee pain (English) | Summary 8 | `elderly_knee_en` | 3 |
 | 2 | Hindi, cough | Summary 1 | `hi_cough` | 3 |
-| 3 | Hinglish, fever | Summary 4 or 10 (both Hinglish fever; not resolved) | `hg_fever` or `symptoms_only_hinglish` | 4 |
+| 3 | Hinglish, fever (39 years, Dolo works for 4-5 hours) | Summary 4 | `hg_fever` | 4 |
 | 4 | English, headaches | Summary 9 | `en_brand_meds` | 2 |
 | 5 | Hinglish, "halka" chest pain | Summary 7 | `rf_chest_nahi_nahi_hinglish` | 4 |
 
@@ -40,3 +40,37 @@ diagnosis.
 
 All of these changes came after the eval runs, which are frozen. No eval run measures
 them; they are checked by mocked tests only.
+
+## Headache with high BP (Task 15b)
+
+**Her advice:** first ask how many days, then mark the patient as priority for the
+doctor; the better summary is needed too.
+
+| what | change |
+|---|---|
+| How many days | Onset was already a required field, so it is always asked before the summary; no new question. |
+| Priority | New PRIORITY level in the doctor queue (urgent, then priority, then the rest), set in code when the structured history has both a headache and high BP among the patient's own conditions. Reason shown to the doctor: "Headache with known high BP". Not an emergency: no urgent exit, nothing extra shown to the patient. |
+| Better summary | The new note format (above); Summary 4 regenerated for her in `physician_review_summary4.md`. |
+
+## Her review of the AI check (Task 15c)
+
+She reviewed the 12 warning signs of the second-layer check as a plain-language list,
+including the RF03 and RF04 changes. She was **not** shown the extra keyword phrase list
+in `eval/holdout/for_physician.md`, so none of those phrases were added to rules.yaml.
+
+| question | her answer | what changed |
+|---|---|---|
+| (1) Is the list of warning signs right? | Yes. | Nothing. |
+| (2) May the AI check stop the chat by itself? | Yes, when it is sure, in line with the rules she verified earlier. | Nothing (it already only adds hits). |
+| (3) Ignore exaggerations like "dard se mar gaya"? | Don't ignore them: ask a follow-up to assess the pain grade. | New field `pain_level`, required only when the main complaint is pain; one fixed question in en/hi/hinglish, asked once after any safety questions; an unclear answer is stored as "not known"; shown in the summary as the patient's own report; never triggers an emergency by itself. The classifier prompt is unchanged. |
+| (4) A sudden headache "like being hit with a hammer"? | An emergency. | RF07 combo (headache + sudden onset + hammer wording, all three, en/hi/hinglish); RF07's description in the AI check extended to match. An ordinary "hammering" headache does not fire. |
+
+What this does and does not mean: the physician reviewed the rules and the list of
+warning signs the AI check looks for. She did not review or validate the AI check's
+decisions on any chat.
+
+Also fixed (rules v0.5): "allergy hui" / "एलर्जी हुई", added in v0.4, were removed again,
+because with the one-extra-word gap they also matched "allergy nahi hui" / "एलर्जी नहीं हुई".
+
+All of the above came after the eval runs, which are frozen: no eval run measures it
+(v4-holdout measured the version before Task 15). Mocked tests only.

@@ -5,6 +5,8 @@ app is a local demo, and its public demo waits until you have seen this.
 
 ## 1. A second safety check, and new patient wordings for the rules
 
+**Reviewed 31 Dec 2026:** she reviewed the 12 warning signs as a plain-language list (answers in `eval/results/physician_review.md`). The proposed phrase additions below were not shown to her and are not in rules.yaml.
+
 **Why.** In a held-out test (20 synthetic chats written before the run), the rule phrase
 lists missed 4 of 17 emergencies, because the patient used words not in the lists:
 "inka seena boht dard kar raha hai" (chest pain, third person), a sudden "hammer" headache

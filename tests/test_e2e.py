@@ -21,7 +21,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from intakeassist import llm, prompts, store
+from intakeassist import llm, nodes, prompts, store
 from intakeassist.config import get_settings
 from intakeassist.db import close_pool, make_serializer
 from intakeassist.graph import build_graph
@@ -217,6 +217,7 @@ def test_chest_pain_probes_then_intake_to_summary(app, writes):
                 {},
                 {},
                 {"age": 45, "conditions": ["high BP"], "medications": ["Telma"], "allergies": []},
+                {"pain_level": "mild"},
                 {"associated_symptoms": [], "location": "chest", "duration": "on and off"},
             ],  # fmt: skip
             [
@@ -244,11 +245,14 @@ def test_chest_pain_probes_then_intake_to_summary(app, writes):
     assert last_ai(r3).startswith("How old are you")
     assert fake.kinds()[-2:] == ["ask", "guard"]
 
-    # turn 4: history -> wrap-up; turn 5 -> summary
+    # turn 4: history -> the fixed pain-level question (Task 15c, no LLM);
+    # turn 5 -> wrap-up; turn 6 -> summary
     r4 = say(app, config, "I am 45, I have BP and take Telma, no allergies")
-    assert r4["wrapup_asked"] is True
-    r5 = say(app, config, "Nothing else")
-    draft = r5["__interrupt__"][0].value["draft_summary"]
+    assert last_ai(r4) == nodes.PAIN_LEVEL_QUESTION["en"] and r4["pain_level_asked"] is True
+    r5 = say(app, config, "Mild")
+    assert r5["wrapup_asked"] is True
+    r6 = say(app, config, "Nothing else")
+    draft = r6["__interrupt__"][0].value["draft_summary"]
     assert f"{RF01} (" in draft and "PARTIAL" in draft and "probe questions asked: 2" in draft
     assert "telmisartan (Telma)" in draft
     assert not [w for w in writes if w[0] == "audit"]  # partial hits are not audited
@@ -355,7 +359,7 @@ def test_family_reported_stroke_exits_on_first_message(app, writes):
     assert fake.kinds() == ["extract"]  # no question, no classifier, no summary
     tid = config["configurable"]["thread_id"]
     (audit, queue) = writes
-    assert audit[0] == "audit" and audit[1] == tid and audit[3] == "0.4"
+    assert audit[0] == "audit" and audit[1] == tid and audit[3] == "0.5"
     assert [h.rule_id for h in audit[2]] == ["RF02_STROKE_FAST"]
     assert queue == ("queue", tid, "SYN-017", "urgent", True)
     assert "__interrupt__" not in r and "draft_summary" not in r

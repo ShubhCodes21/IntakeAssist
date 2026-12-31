@@ -37,6 +37,7 @@ from intakeassist.config import get_settings
 from intakeassist.guard import FALLBACK, regex_violation
 from intakeassist.language import classify_language
 from intakeassist.llm import LLMCallRefused, get_llm, response_text, tool_input, tool_uses
+from intakeassist.priority import priority_reason
 from intakeassist.probe_answers import classify_reply
 from intakeassist.rules_schema import Rule, RuleSet, load_rules
 from intakeassist.state import (
@@ -60,7 +61,7 @@ from intakeassist.tools import (
 from intakeassist.tracing import get_tracer
 
 LIST_FIELDS = ("associated_symptoms", "conditions", "medications", "allergies", "vaccinations")
-TEXT_FIELDS = ("chief_complaint", "onset", "duration", "location")
+TEXT_FIELDS = ("chief_complaint", "onset", "duration", "location", "pain_level")
 # extract re-reads the whole chat each turn. These lists take the latest non-empty
 # extraction (no near-duplicates); allergies and medications keep the union, since
 # losing one is a safety risk (decided by Shubh, 30 Dec 2026).
@@ -196,6 +197,7 @@ EXTRACT_TOOL: dict[str, Any] = {
             "onset": {"type": "string"},
             "duration": {"type": "string"},
             "location": {"type": "string"},
+            "pain_level": {"type": "string"},
             **{f: {"type": "array", "items": {"type": "string"}} for f in LIST_FIELDS},
         },
     },
@@ -314,6 +316,10 @@ def extract(state: IntakeState) -> dict:
     )
     fields = tool_input(response, EXTRACT_TOOL["name"]) or {}
     history = merge_history(state.get("patient_history"), fields)
+    if state.get("pain_level_asked") and not (history.pain_level or "").strip():
+        # The fixed pain question was asked and the answer gave no level: record that,
+        # so it is never asked again (physician, 31 Dec 2026).
+        history = history.model_copy(update={"pain_level": "not known"})
     return {
         "patient_history": history,
         "missing_fields": missing_fields(history),
@@ -598,7 +604,17 @@ def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
     full = [h for h in hits if not h.partial]
     repeat = probe_to_repeat(state)
     if not full:
-        return {"flags": hits, "probe_repeat": repeat}
+        out: dict[str, Any] = {"flags": hits, "probe_repeat": repeat}
+        reason = priority_reason(history)
+        if reason and not state.get("priority_reason"):
+            # Doctor-queue PRIORITY (Task 15b): set once, in code; nothing changes for
+            # the patient and the chat goes on.
+            store.upsert_queue(
+                _thread_id(config), state.get("patient_id"), Status.IN_PROGRESS.value,
+                priority_reason=reason,
+            )  # fmt: skip
+            out["priority_reason"] = reason
+        return out
 
     thread_id = _thread_id(config)
     store.record_red_flags(thread_id, full, ruleset.version)
@@ -623,8 +639,18 @@ def urgent_exit(state: IntakeState) -> dict:
 
 # Order in which missing required fields are asked. conditions, medications and
 # allergies are asked together in one question.
-ASK_ORDER = ("chief_complaint", "onset", "age", "conditions", "medications", "allergies",
-             "vaccinations")  # fmt: skip
+ASK_ORDER = ("chief_complaint", "onset", "age", "pain_level", "conditions", "medications",
+             "allergies", "vaccinations")  # fmt: skip
+
+# Physician-approved fixed question (Task 15c, approved by Shubh 31 Dec 2026). Sent
+# verbatim, once, when the main complaint is pain; output_guard lets it through.
+PAIN_LEVEL_QUESTION: dict[str, str] = {
+    "en": "How bad is the pain: mild, moderate, or so bad that you can't sleep or do your "
+    "daily work?",
+    "hi": "दर्द कितना है: हल्का, मध्यम, या इतना तेज़ कि नींद या रोज़ का काम नहीं हो पा रहा?",
+    "hinglish": "Dard kitna hai: halka, medium, ya itna zyada ki neend ya roz ka kaam nahi "
+    "ho pa raha?",
+}
 GROUPED = ("conditions", "medications", "allergies")
 MAX_TOOL_ROUNDS = 3
 
@@ -715,9 +741,16 @@ def ask_followup(state: IntakeState) -> dict:
             "last_topics": [],
         }
 
+    fields = topics_to_ask(state)
+    if fields == ["pain_level"]:  # fixed text, no LLM
+        question = PAIN_LEVEL_QUESTION.get(_language(state), PAIN_LEVEL_QUESTION["en"])
+        return {
+            "messages": [_new_ai_message(question)],
+            "pain_level_asked": True,
+            "last_topics": fields,
+        }
     patient_id = state.get("patient_id")
     tools = [NORMALIZE_MEDICATION_TOOL] + ([GET_PAST_VISITS_TOOL] if patient_id else [])
-    fields = topics_to_ask(state)
     topics = "\n".join(f"- {prompts.FIELD_TOPICS[f]}" for f in fields)
     user = prompts.ASK_FOLLOWUP_USER.format(
         transcript=_transcript(state.get("messages", [])),
@@ -791,7 +824,7 @@ def approved_texts() -> frozenset[str]:
     """Physician-approved fixed texts (fixed messages, probe questions), the approved
     fallback and the closing message. Sent verbatim, so output_guard lets them through."""
     ruleset = get_ruleset()
-    texts = set(FALLBACK.values()) | set(CLOSING.values())
+    texts = set(FALLBACK.values()) | set(CLOSING.values()) | set(PAIN_LEVEL_QUESTION.values())
     for message in ruleset.messages.values():
         texts.update(t.strip() for t in (message.en, message.hi, message.hinglish))
     for rule in ruleset.rules:
@@ -852,6 +885,7 @@ FIELD_LABELS = {
     "medications": "Current medicines",
     "allergies": "Allergies",
     "vaccinations": "Vaccinations",
+    "pain_level": "Pain level (patient's own report)",
 }
 
 
@@ -867,7 +901,11 @@ def _field_value(history: PatientHistory, field: str) -> str:
 def field_table(history: PatientHistory) -> str:
     """Markdown table of the history. Missing required -> "not collected"; optional
     never collected -> "not asked"; vaccinations shown only when required (50+)."""
-    shown = [f for f in FIELD_LABELS if f != "vaccinations" or f in required_fields(history)]
+    required = required_fields(history)
+    shown = [
+        f for f in FIELD_LABELS
+        if f not in ("vaccinations", "pain_level") or f in required or getattr(history, f)
+    ]  # fmt: skip
     rows = [f"| {FIELD_LABELS[f]} | {_field_value(history, f).replace('|', '/')} |" for f in shown]
     return "\n".join(["| Field | Value |", "|---|---|", *rows])
 

@@ -8,6 +8,7 @@ the list. Every other field is overwritten by the latest update.
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 from typing import Annotated, Literal, TypedDict
 
@@ -64,6 +65,13 @@ class PatientHistory(BaseModel):
             "None = not asked yet; [] = patient says none."
         ),
     )
+    pain_level: str | None = Field(
+        None,
+        description=(
+            "How bad the pain is, in the patient's own words (asked only when the main "
+            "complaint is pain); 'not known' if their answer was unclear."
+        ),
+    )
 
 
 # Physician review (22 Dec 2026): elderly patients have lower immunity, so ask
@@ -88,11 +96,24 @@ OPTIONAL_FIELDS: tuple[str, ...] = (
 )
 
 
+# Physician (31 Dec 2026, Task 15c): when the main complaint is pain, ask how bad it is
+# (a fixed question, once), instead of ignoring exaggerations like "dard se mar gaya".
+_PAIN = re.compile(r"pain|ache|\bhurt|\bsore\b|\bdard|\bdukh|दर्द|दुख")
+
+
+def is_pain_complaint(chief_complaint: str | None) -> bool:
+    return bool(chief_complaint) and bool(_PAIN.search(chief_complaint.casefold()))
+
+
 def required_fields(history: PatientHistory) -> tuple[str, ...]:
-    """Required fields for this patient: the base list, plus vaccinations for elders."""
+    """Required fields for this patient: the base list, plus vaccinations for elders
+    and pain_level when the main complaint is pain."""
+    fields = REQUIRED_FIELDS
     if history.age is not None and history.age >= ELDERLY_AGE:
-        return (*REQUIRED_FIELDS, "vaccinations")
-    return REQUIRED_FIELDS
+        fields = (*fields, "vaccinations")
+    if is_pain_complaint(history.chief_complaint):
+        fields = (*fields, "pain_level")
+    return fields
 
 
 def _is_filled(value: object) -> bool:
@@ -140,6 +161,8 @@ class IntakeState(TypedDict, total=False):
     # red_flag_check); reasked_probes = keys already repeated (never twice).
     probe_repeat: str | None
     reasked_probes: list[str]
+    pain_level_asked: bool  # the fixed pain-level question was sent (never twice)
+    priority_reason: str | None  # doctor-queue priority (Task 15b), set in code
     wrapup_asked: bool  # the one final question (optional fields + anything else) was sent
     last_topics: list[str]  # fields the last LLM-written question asked about (not twice in a row)
     turn_count: int

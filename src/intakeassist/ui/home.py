@@ -7,12 +7,11 @@ ABOUT = (
     "English, Hindi or Hinglish. It asks a few short questions, and it stops at once "
     "with a fixed emergency message when a red-flag rule fires. Otherwise it hands a "
     "structured summary to the doctor, who edits and approves it. The bot never "
-    "diagnoses, suggests medicines or gives doses. Its red-flag phrase rules were "
-    "reviewed by a practising physician; an additional AI check that can only escalate "
-    "has not been reviewed yet."
+    "diagnoses, suggests medicines or gives doses. Its red-flag rules and the list of "
+    "warning signs its AI check looks for were reviewed by a practising physician."
 )
-# Keep the last sentence in sync with the physician's review of the second-layer check
-# (eval/holdout/for_physician.md): update it when she has reviewed the descriptions.
+# Physician review, 31 Dec 2026 (eval/results/physician_review.md). Never say the AI
+# check's decisions were reviewed or validated: only its list of warning signs was.
 
 # Synthetic opening messages; a scenario only pre-fills the chat, nothing is sent yet.
 SCENARIOS = [

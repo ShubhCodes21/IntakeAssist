@@ -135,3 +135,19 @@ def test_old_demo_threads_and_delete(conn, rows):
     store.delete_demo_rows([old])
     assert store.queue_owner(old) == (False, None)
     assert store.queue_owner(new)[0] and store.queue_owner(old_example)[0]
+
+
+def test_queue_order_urgent_then_priority_then_rest_and_priority_is_sticky(conn, rows):
+    owner = f"order-{uuid.uuid4().hex}"
+    routine = _thread(rows, owner)
+    prio = _thread(rows, owner)
+    store.upsert_queue(prio, None, "in_progress", priority_reason="Headache with known high BP")
+    urgent = _thread(rows, owner)
+    store.upsert_queue(urgent, None, "urgent", pinned=True)
+    store.upsert_queue(prio, None, "awaiting_doctor")  # a later update without a reason
+    got = [r for r in store.list_queue(500, only_owner=True, owner_id=owner)
+           if r["owner_id"] == owner]  # fmt: skip
+    assert [r["thread_id"] for r in got] == [urgent, prio, routine]
+    assert got[1]["priority_level"] == "priority"
+    assert got[1]["priority_reason"] == "Headache with known high BP"
+    assert got[2]["priority_level"] is None

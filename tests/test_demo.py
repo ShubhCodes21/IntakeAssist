@@ -99,7 +99,7 @@ class DemoStore:
             monkeypatch.setattr(store, name, getattr(self, name))
         monkeypatch.setattr(store, "record_red_flags", lambda *a, **k: None)
 
-    def upsert_queue(self, tid, pid, status, *, pinned=False, owner_id=None):
+    def upsert_queue(self, tid, pid, status, *, pinned=False, owner_id=None, priority_reason=None):
         now = datetime.now(UTC)
         row = self.rows.setdefault(tid, {"thread_id": tid, "owner_id": owner_id,
                                          "created_at": now, "pinned": False})  # fmt: skip

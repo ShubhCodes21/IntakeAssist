@@ -40,6 +40,9 @@ def review_view(thread_id: str) -> None:
     head[0].subheader(f"Case {thread_id[:8]} · {session['patient_id'] or 'no id'}")
     with head[1]:
         style.badge(style.case_kind({"status": session["status"]}, session))
+    reason = style.priority_reason({}, session)
+    if reason and session["status"] != "urgent":
+        st.markdown(f"**Priority for the doctor:** {style.md_escape(reason)}")
     flags_and_conversation(session)
 
     left, right = st.columns(2)
@@ -91,8 +94,9 @@ def queue_view() -> None:
         history = (session or {}).get("patient_history") or {}
         with st.container(border=True):
             cols = st.columns([1.4, 4, 1, 1], vertical_alignment="center")
+            kind = style.case_kind(item, session)
             with cols[0]:
-                style.badge(style.case_kind(item, session))
+                style.badge(kind)
                 st.caption(style.local_time(item["created_at"]))
             complaint = history.get("chief_complaint") or "No complaint recorded yet"
             cols[1].markdown(f"**{style.md_escape(complaint)}**")
@@ -102,6 +106,10 @@ def queue_view() -> None:
                 f"Age {age if age is not None else '-'} · {item['patient_id'] or 'no id'} · "
                 f"{item['status'].replace('_', ' ')}{example}"
             )
+            if kind == "priority":
+                cols[1].markdown(
+                    f"**Priority:** {style.md_escape(style.priority_reason(item, session))}"
+                )
             with cols[2]:
                 st.badge(style.language_label((session or {}).get("language")), color="blue")
             if cols[3].button("Open", key=f"open-{item['thread_id']}", width="stretch"):

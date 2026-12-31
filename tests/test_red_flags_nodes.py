@@ -59,7 +59,7 @@ def test_matches_all_patient_text_not_bot_text(monkeypatch, writes):
     assert seen["text"] == "papa ka muh tedha ho gaya\n1 ghante se"
     assert seen["history"].age == 67
     assert seen["turn"] == 2
-    assert seen["ruleset"].version == "0.4"
+    assert seen["ruleset"].version == "0.5"
 
 
 def test_no_hit(monkeypatch, writes):
@@ -73,7 +73,7 @@ def test_full_hit_sets_urgent_audits_and_pins(monkeypatch, writes):
     _fake_rules(monkeypatch, [hit])
     out = red_flag_check(STATE, CONFIG)
     assert out == {"flags": [hit], "status": Status.URGENT, "probe_repeat": None}
-    assert writes[0] == ("audit", ("thread-123", [hit], "0.4"))
+    assert writes[0] == ("audit", ("thread-123", [hit], "0.5"))
     assert writes[1] == ("queue", ("thread-123", "SYN-004", "urgent"), {"pinned": True})
 
 
@@ -99,7 +99,7 @@ def test_calls_the_real_engine_stroke_is_full_hit(writes):
     (hit,) = out["flags"]
     assert hit.rule_id == "RF02_STROKE_FAST" and not hit.partial
     assert hit.message_key == "emergency" and hit.turn == 2
-    assert writes[0] == ("audit", ("thread-123", [hit], "0.4"))
+    assert writes[0] == ("audit", ("thread-123", [hit], "0.5"))
     assert writes[1] == ("queue", ("thread-123", "SYN-004", "urgent"), {"pinned": True})
 
 
@@ -133,7 +133,7 @@ def test_language_missing_defaults_to_english():
 
 
 def test_ruleset_path_resolves_from_repo_root():
-    assert nodes.get_ruleset().version == "0.4"
+    assert nodes.get_ruleset().version == "0.5"
 
 
 # --- probe answers (real engine) ----------------------------------------------------
@@ -166,7 +166,7 @@ def test_probe_yes_or_second_unclear_is_a_full_hit(writes, reply, reasked):
     (hit,) = out["flags"]
     assert (hit.rule_id, hit.partial, hit.message_key) == (RF01, False, "emergency")
     assert hit.matched_phrase == f"probe answer: {reply}" and hit.turn == 2
-    assert writes[0] == ("audit", ("thread-123", [hit], "0.4"))
+    assert writes[0] == ("audit", ("thread-123", [hit], "0.5"))
     assert writes[1] == ("queue", ("thread-123", "SYN-009", "urgent"), {"pinned": True})
 
 
@@ -369,6 +369,9 @@ def test_rf03_combo_needs_all_three(text, writes):
         "koi allergy nahi hai, difficulty breathing since morning",
         "मुझे कोई एलर्जी नहीं है, सांस लेने में दिक्कत है",
         "I have a dust allergy and it is hard to breathe",
+        # v0.5 fix: "allergy hui" with the one-extra-word gap matched "allergy nahi hui"
+        "kabhi koi allergy nahi hui, par saans lene me dikkat hai",
+        "मुझे कभी एलर्जी नहीं हुई, सांस लेने में दिक्कत है",
     ],
 )
 def test_rf04_bare_allergy_is_no_longer_a_trigger(text, writes):
@@ -379,7 +382,7 @@ def test_rf04_bare_allergy_is_no_longer_a_trigger(text, writes):
     "text",
     [
         "dawai ke baad allergy ho gayi aur saans lene me dikkat hai",
-        "allergy hui hai, gale me khujli ho rahi hai",
+        "allergy ho gai hai, gale me khujli ho rahi hai",
         "मुझे एलर्जी हो गई है और सांस लेने में दिक्कत है",
         "I had an allergic reaction and it's hard to breathe",
     ],
@@ -389,9 +392,9 @@ def test_rf04_allergic_reaction_still_counts(text, writes):
     assert hit is not None and not hit.partial
 
 
-def test_rules_v04_review_notes():
+def test_rules_v05_review_notes():
     rules = {r.id: r for r in get_ruleset().rules}
-    assert get_ruleset().version == "0.4"
+    assert get_ruleset().version == "0.5"
     rf04 = rules["RF04_ANAPHYLAXIS"].review
     assert "v0.3.1 patient wordings are confirmed" in rf04.reviewer_notes
     assert "pending" not in rf04.applied

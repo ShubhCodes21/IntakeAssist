@@ -279,7 +279,7 @@ def recorded_store() -> Iterator[dict[str, list[tuple]]]:
     def audit(thread_id, hits, version):
         writes[thread_id].append(("audit", [h.model_dump() for h in hits], version))
 
-    def queue(thread_id, patient_id, status, *, pinned=False, owner_id=None):
+    def queue(thread_id, patient_id, status, *, pinned=False, owner_id=None, priority_reason=None):
         writes[thread_id].append(("queue", status, pinned))
 
     def review(thread_id, draft, final, diff):

@@ -1,5 +1,5 @@
 # =============================================================================
-# IntakeAssist — red-flag rules  (v0.4, after physician review)
+# IntakeAssist — red-flag rules  (v0.5, after physician review)
 # =============================================================================
 #
 # STATUS: v0.1 was a developer draft from public NHS guidance. v0.2 applies the
@@ -11,7 +11,10 @@
 # wordings are confirmed; bare "allergy" no longer counts as an RF04 trigger; RF03
 # gets a breathlessness + blurred vision + sense-of-doom combo. These v0.4 changes
 # came after the frozen eval runs and are not measured by any of them (mocked tests
-# only). Reviewed, NOT clinically
+# only). v0.5 (31 Dec 2026): RF07 gets a sudden "hit with a hammer" headache combo
+# (her answer after reviewing the AI check's warning-sign list); "allergy hui" removed
+# from RF04 (it matched "allergy nahi hui"). Also post-eval, mocked tests only.
+# Reviewed, NOT clinically
 # validated. Synthetic patients only. This file does not diagnose anything; it
 # only decides when an intake chat stops and tells the patient to get urgent care.
 #
@@ -47,7 +50,7 @@
 #       from family or friends, because the patient can't give it)
 # =============================================================================
 
-version: "0.4"
+version: "0.5"
 status: physician_reviewed
 last_updated: "2026-12-31"
 
@@ -284,9 +287,9 @@ rules:
         - - en: ["allergic reaction", "after injection", "after the medicine",
                  "new medicine", "bee sting", "insect bite", "after eating",
                  "new antibiotic"]
-            hi: ["एलर्जी हो गई", "एलर्जी हो गयी", "एलर्जी हुई", "इंजेक्शन के बाद", "दवाई के बाद",
+            hi: ["एलर्जी हो गई", "एलर्जी हो गयी", "इंजेक्शन के बाद", "दवाई के बाद",
                  "नई दवाई", "मधुमक्खी", "कीड़े ने काटा"]
-            hinglish: ["allergy ho gayi", "allergy ho gai", "allergy ho gyi", "allergy hui",
+            hinglish: ["allergy ho gayi", "allergy ho gai", "allergy ho gyi",
                        "allergic reaction", "injection ke baad", "dawai ke baad",
                        "dawa ke baad", "nayi dawai", "madhumakkhi", "keede ne kaata",
                        "kide ne kata"]
@@ -317,7 +320,9 @@ rules:
         v0.4 (31 Dec 2026): reviewer confirmed the v0.3.1 wordings, and said only
         "allergic reaction" / "allergy ho gayi" should count, not the word "allergy"
         alone; bare "allergy" / "एलर्जी" removed from the trigger group, close forms
-        ("allergy hui", "एलर्जी हो गई") added.
+        ("allergy ho gai", "एलर्जी हो गई") added. v0.5: "allergy hui" / "एलर्जी हुई"
+        removed again (with the one-extra-word gap they also matched "allergy nahi
+        hui" / "एलर्जी नहीं हुई").
 
   # ---------------------------------------------------------------------------
   - id: RF05_SEPSIS
@@ -436,7 +441,9 @@ rules:
     category: neuro
     message: emergency
     rationale: >-
-      The patient describes the worst headache of their life.
+      The patient describes the worst headache of their life. v0.5: also a sudden
+      headache that felt like being hit with a hammer (all three: headache, sudden,
+      hammer wording); an ordinary "hammering" headache does not count.
     sources:
       - title: "NHS: Subarachnoid haemorrhage"
         url: https://www.nhs.uk/conditions/subarachnoid-haemorrhage/
@@ -449,6 +456,26 @@ rules:
           hinglish: ["zindagi ka sabse tez sar dard", "zindagi ka sabse tez sir dard",
                      "zindagi ka sabse bura sar dard", "aisa sar dard kabhi nahi hua",
                      "aisa sir dard kabhi nahi hua"]
+      combos:
+        # v0.5 (physician, 31 Dec 2026): a sudden headache "like being hit with a
+        # hammer" is an emergency. Headache + sudden onset + hammer wording, all three.
+        # The hammer phrases are multi-word on purpose: "hammering headache" must not
+        # match ("hammer" would, since phrases match at the start of a word).
+        - - en: ["headache", "head pain", "pain in my head", "pain in his head",
+                 "pain in her head"]
+            hi: ["सिर में दर्द", "सिर दर्द", "सर में दर्द", "सर दर्द"]
+            hinglish: ["sir dard", "sar dard", "sir me dard", "sar me dard", "sir mein dard",
+                       "sar mein dard"]
+          - en: ["sudden", "suddenly", "out of nowhere", "all of a sudden", "in a second",
+                 "in seconds"]
+            hi: ["अचानक", "एकदम से", "एक दम से", "एकाएक"]
+            hinglish: ["achanak", "ekdam se", "ek dam se", "ekdum se", "ek dum se"]
+          - en: ["hit with a hammer", "hit by a hammer", "hit me with a hammer",
+                 "struck with a hammer", "struck by a hammer", "like a hammer blow",
+                 "like being hit with a hammer", "like someone hit me with a hammer"]
+            hi: ["हथौड़ा मार", "हथौड़े से मार", "हथौड़ा लग", "हथौड़े की चोट"]
+            hinglish: ["hathoda mara", "hathoda maar", "hathode se mara", "hathode se maar",
+                       "hathauda mara", "hathaude se mara", "hathoda laga"]
     review:
       decision: change
       reviewer_notes: >-
@@ -457,7 +484,10 @@ rules:
       applied: >-
         Renamed (was RF07_THUNDERCLAP_HEADACHE). Only worst-headache-of-life
         phrasings fire; "achanak bahut tez sar dard" and "sudden severe headache"
-        removed; "sar phat raha" never added.
+        removed; "sar phat raha" never added. v0.5 (31 Dec 2026, reviewer's answer
+        after reviewing the AI check's warning-sign list): a sudden headache that
+        felt like being hit with a hammer is an emergency; added as a three-group
+        combo (headache + sudden + hammer wording).
 
   # ---------------------------------------------------------------------------
   - id: RF08_SEIZURE

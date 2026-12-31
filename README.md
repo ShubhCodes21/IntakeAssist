@@ -8,14 +8,13 @@ summary to a doctor, who edits and approves it.
 
 **Synthetic data only. Not for diagnosis.** The bot never diagnoses, suggests
 medicines or gives doses. The red-flag rules in `rules/rules.yaml` come from public
-emergency guidance (NHS pages, cited per rule), and the rules were reviewed by a
-practising physician (December 2026); she has since confirmed the patient-style
-wordings added in v0.3.1 (rules v0.4). The one-line rule descriptions used by the
-second check are still waiting for her review (`eval/holdout/for_physician.md`).
+emergency guidance (NHS pages, cited per rule). Its red-flag rules and the list of
+warning signs its AI check looks for were reviewed by a practising physician
+(December 2026); she did not review or validate the AI check's decisions on any chat.
 
 ## Status
 
-All planned parts are built and tested (651 tests, LLM calls mocked). Eval runs, in
+All planned parts are built and tested (701 tests, LLM calls mocked). Eval runs, in
 order: v1 and v2 on 30 synthetic patient scripts and 15 adversarial prompts; two
 held-out red-flag sets written before their runs (v3-holdout, then v4-holdout after the
 second check was added); and a regression run of the v2 set (v4-regression). The eval
@@ -24,7 +23,7 @@ not a medical device.
 
 | Part | Where |
 |---|---|
-| Red-flag rules (12 rules, en/hi/hinglish, fixed messages, probe questions) | `rules/rules.yaml` v0.4 |
+| Red-flag rules (12 rules, en/hi/hinglish, fixed messages, probe questions) | `rules/rules.yaml` v0.5 |
 | Rule engine (`match_rules`, hand-written) | `src/intakeassist/rule_engine.py` |
 | LangGraph graph (edges and routing hand-written) | `src/intakeassist/graph.py` |
 | Nodes | `src/intakeassist/nodes.py` |
@@ -284,10 +283,24 @@ Her answers to the questions in the review pack, and what changed:
 | (e) Breathlessness + blurred vision + "mujhe kuch ho jayega" | treat as an emergency | new RF03 combo, all three signs required |
 | Summary note (the 2/5) | | the note's first line now states complaint, site, duration and all known conditions; anatomical site terms only when they match the patient's words; never a suspected diagnosis |
 
-**These changes came after all eval runs and are not measured by any of them** (the
-eval is frozen); they are checked by mocked tests only. The second check's RF03 and
-RF04 descriptions were updated to match, but those descriptions are still not
-reviewed by her.
+She also advised on headache with high BP, and reviewed the second check's 12 warning
+signs as a plain-language list (not its extra keyword list, which was not added):
+
+| question | her answer | change |
+|---|---|---|
+| Headache in a patient with high BP | ask how many days, then mark as priority for the doctor | onset is already required; new PRIORITY level in the doctor queue (urgent, then priority, then the rest), set in code from the structured history, reason "Headache with known high BP"; nothing changes for the patient |
+| (1) The list of warning signs | right | none |
+| (2) May the AI check stop the chat by itself? | yes, when it is sure, in line with her rules | none |
+| (3) Exaggerations ("dard se mar gaya") | don't ignore them, ask about the pain grade | new `pain_level` field, required only when the main complaint is pain: one fixed question, asked once after any safety questions; shown in the summary as the patient's own report; never an emergency by itself |
+| (4) A sudden headache "like being hit with a hammer" | an emergency | RF07 combo (headache + sudden + hammer wording); an ordinary "hammering" headache does not fire |
+
+Rules are now v0.5 (also: "allergy hui" removed, since it matched "allergy nahi hui").
+Her Summary 4 was regenerated with the new note format for her to compare
+(`eval/results/physician_review_summary4.md`, one Sonnet call).
+
+**All of these changes (Tasks 15, 15b, 15c) came after the eval runs and are not
+measured by any of them.** The eval is frozen; v4-holdout measured the version before
+Task 15. They are checked by mocked tests only.
 
 ### History: v1 vs v2 (counts)
 
@@ -380,9 +393,10 @@ Effects in v2:
   anything" leak, "none" stored as an item, acknowledgement overuse, the second check
   inferring a sign) were checked with mocked tests and by v4-holdout, not by a second
   regression or adversarial run.
-- **Second check not yet reviewed.** Its 12 one-line rule descriptions are not yet
-  reviewed by the physician (`eval/holdout/for_physician.md`). For 10 of the 12 rules a
-  suspicion from the second check ends the chat on an AI judgement alone.
+- **The AI check's decisions are not validated.** The physician reviewed its list of
+  warning signs, not its decisions on any chat. For 10 of the 12 rules a suspicion from
+  the second check ends the chat on an AI judgement alone (she agreed it may stop the
+  chat when it is sure).
 - **Simulated patients.** Claude Haiku plays the patient. Real patients phrase things
   differently, misunderstand questions and mix languages more.
 - **Synthetic data only.** No real patient was involved.
@@ -397,22 +411,23 @@ Effects in v2:
 - **Phrase matching.** The rules match fixed phrases (one extra word allowed inside a
   phrase). Wordings found in v3 are proposed to the physician as additions but are not
   in rules.yaml yet.
-- **Post-eval changes not measured.** The v0.4 rule changes, the repeat-once for
-  unclear safety answers and the new summary-note format (from the physician's review)
-  were made after all eval runs and are checked by mocked tests only.
+- **Post-eval changes not measured.** Everything from the physician's review (rules
+  v0.4 and v0.5, the repeat-once for unclear safety answers, the summary-note format,
+  the PRIORITY level, the pain-level question) was made after all eval runs and is
+  checked by mocked tests only; v4-holdout measured the version before.
 - **Extraction.** A medicine taken only now and then ("Ek baar Pan 40 leta hoon")
   may not be recorded, and "no illness" was once recorded as "not known".
 - **Language.** The bot sometimes answers a Hinglish chat in English.
-- **Pending review.** The second check's 12 rule descriptions and the proposed phrase
-  additions (`eval/holdout/for_physician.md` section 1) are not yet reviewed by the
-  physician. Her review of the v2 pack is in `eval/results/physician_review.md`.
+- **Not reviewed.** The extra keyword phrases proposed after v3 were not shown to the
+  physician and are not in rules.yaml. Her reviews are in
+  `eval/results/physician_review.md`.
 - **Not a medical device.** The rules were reviewed by a practising physician. This
   is a demo; it must not be used to triage real patients.
 
 ## Layout
 
 ```
-rules/rules.yaml          red-flag rules, fixed messages, probe questions (v0.4)
+rules/rules.yaml          red-flag rules, fixed messages, probe questions (v0.5)
 data/medicines.yaml       demo brand -> generic table (not prescribing information)
 db/init/001_schema.sql    patients, past visits, red_flag_audit, intake_queue, doctor_reviews
 src/intakeassist/

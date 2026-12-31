@@ -25,16 +25,19 @@ from intakeassist.graph import build_graph
 QUEUE: dict[str, dict[str, Any]] = {}
 
 
-def _upsert_queue(thread_id, patient_id, status, pinned=False, owner_id=None):
+def _upsert_queue(thread_id, patient_id, status, pinned=False, owner_id=None, priority_reason=None):
     now = datetime.now(UTC)
     row = QUEUE.setdefault(thread_id, {"thread_id": thread_id, "created_at": now,
                                        "owner_id": owner_id})  # fmt: skip
     row.update(patient_id=patient_id, status=status, updated_at=now,
                pinned=pinned or row.get("pinned", False))  # fmt: skip
+    if priority_reason and not row.get("priority_reason"):
+        row.update(priority_level="priority", priority_reason=priority_reason)
 
 
 def _list_queue(limit=100, **kwargs):
-    rows = sorted(QUEUE.values(), key=lambda r: (not r["pinned"], r["created_at"]))
+    rows = sorted(QUEUE.values(), key=lambda r: (not r["pinned"],
+                  not r.get("priority_reason"), r["created_at"]))  # fmt: skip
     return rows[:limit]
 
 

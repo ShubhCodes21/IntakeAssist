@@ -91,6 +91,7 @@ class SessionView(BaseModel):
     missing_fields: list[str]
     flags: list[RedFlagHit]
     asked_probes: list[str] = []  # "<rule_id>:<index>" of probe questions already sent
+    priority_reason: str | None = None  # doctor-queue priority (Task 15b)
     draft_summary: str | None
     final_summary: str | None
     summary_diff: str | None
@@ -103,6 +104,8 @@ class QueueItem(BaseModel):
     status: str
     pinned: bool
     is_example: bool = False  # a seeded synthetic example (read-only in demo mode)
+    priority_level: str | None = None  # "priority" (Task 15b); urgent cases are pinned
+    priority_reason: str | None = None  # e.g. "Headache with known high BP"
     created_at: datetime
     updated_at: datetime
 
@@ -313,6 +316,7 @@ def create_app(graph_factory: Callable[[], Iterator[Any]] = _default_graph) -> F
             missing_fields=v.get("missing_fields", []),
             flags=v.get("flags", []),
             asked_probes=v.get("asked_probes", []),
+            priority_reason=v.get("priority_reason"),
             draft_summary=v.get("draft_summary"),
             final_summary=v.get("final_summary"),
             summary_diff=v.get("summary_diff"),

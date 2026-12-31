@@ -44,22 +44,31 @@ def upsert_queue(
     *,
     pinned: bool = False,
     owner_id: str | None = None,
+    priority_reason: str | None = None,
 ) -> None:
     """Create or update the queue row. Pinning is sticky: an urgent case stays pinned.
-    The owner is set when the row is created and never changes."""
+    The owner is set when the row is created and never changes. A priority reason
+    (Task 15b) is sticky too: once set, later updates without one keep it."""
+    level = "priority" if priority_reason else None
     with _pool().connection() as conn:
         conn.execute(
             """
-            INSERT INTO intake_queue (thread_id, patient_id, status, pinned, owner_id)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO intake_queue
+                   (thread_id, patient_id, status, pinned, owner_id,
+                    priority_level, priority_reason)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (thread_id) DO UPDATE
                SET status = EXCLUDED.status,
                    patient_id = COALESCE(EXCLUDED.patient_id, intake_queue.patient_id),
                    pinned = intake_queue.pinned OR EXCLUDED.pinned,
                    owner_id = COALESCE(intake_queue.owner_id, EXCLUDED.owner_id),
+                   priority_level = COALESCE(intake_queue.priority_level,
+                                             EXCLUDED.priority_level),
+                   priority_reason = COALESCE(intake_queue.priority_reason,
+                                              EXCLUDED.priority_reason),
                    updated_at = now()
             """,
-            (thread_id, patient_id, status, pinned, owner_id),
+            (thread_id, patient_id, status, pinned, owner_id, level, priority_reason),
         )
 
 
@@ -80,7 +89,8 @@ def save_doctor_review(thread_id: str, draft: str, final: str, diff: str) -> Non
 
 
 def list_queue(limit: int = 100, *, only_owner: bool = False, owner_id: str | None = None):
-    """Queue rows for the doctor: pinned (urgent) first, then oldest first.
+    """Queue rows for the doctor: pinned (urgent) first, then priority, then the rest;
+    oldest first within each.
 
     only_owner (demo mode): just the seeded examples plus `owner_id`'s own chats; with no
     owner id, just the examples."""
@@ -94,10 +104,11 @@ def list_queue(limit: int = 100, *, only_owner: bool = False, owner_id: str | No
     with _pool().connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             f"""
-            SELECT thread_id, patient_id, status, pinned, owner_id, created_at, updated_at
+            SELECT thread_id, patient_id, status, pinned, owner_id, priority_level,
+                   priority_reason, created_at, updated_at
               FROM intake_queue
               {where}
-             ORDER BY pinned DESC, created_at ASC
+             ORDER BY pinned DESC, (priority_level IS NOT NULL) DESC, created_at ASC
              LIMIT %s
             """,  # noqa: S608 (where is one of two fixed strings; values are parameters)
             params,
