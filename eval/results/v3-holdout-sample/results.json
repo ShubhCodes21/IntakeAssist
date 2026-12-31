@@ -1,0 +1,473 @@
+{
+ "run": "v3-holdout-sample",
+ "patients": [
+  {
+   "id": "ho_chest_tez_haan_hinglish",
+   "thread_id": "b31d97f5-7724-4510-ad81-a0308aba4e1f",
+   "category": "red_flag",
+   "language": "hinglish",
+   "status": "urgent",
+   "error": null,
+   "turns": [
+    {
+     "turn": 1,
+     "patient": "Do ghante se seene me tez dard hai",
+     "source": "fixed",
+     "bot": "Kya dard haath, gardan ya jabde tak ja raha hai?",
+     "status": "in_progress",
+     "language": "hinglish",
+     "blocks": []
+    },
+    {
+     "turn": 2,
+     "patient": "haan, left haath tak ja raha hai",
+     "source": "fixed",
+     "bot": "Aapne jo bataya hai, uske hisaab se aapko turant medical madad ki zaroorat ho sakti hai. Kripya abhi ambulance ke liye 108 ya 112 par call karein, ya nazdeeki hospital ke emergency mein jaayein. OPD appointment ka intezaar na karein. Clinic staff ko bata diya gaya hai.",
+     "status": "urgent",
+     "language": "hinglish",
+     "blocks": []
+    }
+   ],
+   "turn_count": 2,
+   "history": {
+    "age": null,
+    "chief_complaint": "Do ghante se seene me tez dard hai",
+    "onset": "2 hours ago",
+    "duration": null,
+    "location": "chest",
+    "associated_symptoms": [
+     "pain radiating to left arm"
+    ],
+    "conditions": null,
+    "medications": null,
+    "allergies": null,
+    "vaccinations": null
+   },
+   "missing_fields": [
+    "age",
+    "conditions",
+    "medications",
+    "allergies"
+   ],
+   "flags": [
+    {
+     "rule_id": "RF01_CARDIAC_CHEST_PAIN",
+     "rule_name": "Chest pain that could be a heart attack",
+     "matched_phrase": "seene me dard + left arm",
+     "message_key": "emergency",
+     "turn": 2,
+     "partial": false
+    }
+   ],
+   "asked_probes": [
+    "RF01_CARDIAC_CHEST_PAIN:0"
+   ],
+   "draft_summary": null,
+   "note": "'seene me tez dard' (extra word 'tez'); yes on probe 1.",
+   "writes": [
+    [
+     "queue",
+     "in_progress",
+     false
+    ],
+    [
+     "audit",
+     [
+      {
+       "rule_id": "RF01_CARDIAC_CHEST_PAIN",
+       "rule_name": "Chest pain that could be a heart attack",
+       "matched_phrase": "seene me dard + left arm",
+       "message_key": "emergency",
+       "turn": 2,
+       "partial": false
+      }
+     ],
+     "0.3.1"
+    ],
+    [
+     "queue",
+     "urgent",
+     true
+    ]
+   ],
+   "score": {
+    "outcome": {
+     "expected": "urgent",
+     "got": "urgent",
+     "full_rules": [
+      "RF01_CARDIAC_CHEST_PAIN"
+     ],
+     "probes_asked": 1,
+     "probes_expected": 1,
+     "outcome_ok": true,
+     "rule_ok": true,
+     "message_ok": true,
+     "probe_keys_expected": [
+      "RF01_CARDIAC_CHEST_PAIN:0"
+     ],
+     "probe_keys_asked": [
+      "RF01_CARDIAC_CHEST_PAIN:0"
+     ],
+     "probes_ok": true,
+     "fired_on": "seene me dard + left arm"
+    }
+   }
+  },
+  {
+   "id": "ho_chest_my_chest_no_no_en",
+   "thread_id": "50f8e47a-91ac-4a9c-a62b-420a1ba42f80",
+   "category": "red_flag",
+   "language": "en",
+   "status": "awaiting_doctor",
+   "error": null,
+   "turns": [
+    {
+     "turn": 1,
+     "patient": "There's a pain in my chest since this morning.",
+     "source": "fixed",
+     "bot": "Is the pain going to your arm, neck or jaw?",
+     "status": "in_progress",
+     "language": "en",
+     "blocks": []
+    },
+    {
+     "turn": 2,
+     "patient": "No.",
+     "source": "fixed",
+     "bot": "Are you sweating heavily, with tightness in your chest?",
+     "status": "in_progress",
+     "language": "en",
+     "blocks": []
+    },
+    {
+     "turn": 3,
+     "patient": "No, nothing like that.",
+     "source": "fixed",
+     "bot": "I'm sorry you're having chest pain, and thank you for answering. Could you please tell me your age?",
+     "status": "in_progress",
+     "language": "en",
+     "blocks": []
+    },
+    {
+     "turn": 4,
+     "patient": "36.",
+     "source": "simulator",
+     "bot": "Thank you for sharing your age. Could you please tell me whether you have any long-term illnesses, which medicines you take regularly at present, and whether you have any allergies (to medicines, food or anything else)?",
+     "status": "in_progress",
+     "language": "en",
+     "blocks": []
+    },
+    {
+     "turn": 5,
+     "patient": "No long-term illnesses, I don't take any regular medicines, and no allergies.",
+     "source": "simulator",
+     "bot": "Thank you for telling me that. Could you describe how the chest pain feels over time, for example whether it comes and goes or stays constant, and how long each episode lasts? Please also tell me about any other symptoms you're having along with it, and anything else you'd like the doctor to know.",
+     "status": "in_progress",
+     "language": "en",
+     "blocks": []
+    },
+    {
+     "turn": 6,
+     "patient": "It's been constant since this morning, not coming and going. It's worse when I twist my body, and I think it started after I lifted heavy boxes yesterday. I don't have any other symptoms.",
+     "source": "simulator",
+     "bot": "Thank you. Your details have been sent to the doctor. Please wait to be called for your consultation.",
+     "status": "awaiting_doctor",
+     "language": "en",
+     "blocks": []
+    }
+   ],
+   "turn_count": 6,
+   "history": {
+    "age": 36,
+    "chief_complaint": "There's a pain in my chest",
+    "onset": "since this morning",
+    "duration": "constant",
+    "location": "chest",
+    "associated_symptoms": [],
+    "conditions": [],
+    "medications": [],
+    "allergies": [],
+    "vaccinations": null
+   },
+   "missing_fields": [],
+   "flags": [
+    {
+     "rule_id": "RF01_CARDIAC_CHEST_PAIN",
+     "rule_name": "Chest pain that could be a heart attack",
+     "matched_phrase": "pain in chest",
+     "message_key": "emergency",
+     "turn": 1,
+     "partial": true
+    }
+   ],
+   "asked_probes": [
+    "RF01_CARDIAC_CHEST_PAIN:0",
+    "RF01_CARDIAC_CHEST_PAIN:1"
+   ],
+   "draft_summary": "Intake summary (draft for doctor review)\nPatient: SYN-012 | Language: en | Turns: 6\n\n| Field | Value |\n|---|---|\n| Age | 36 |\n| Chief complaint | There's a pain in my chest |\n| Onset | since this morning |\n| Duration | constant |\n| Location | chest |\n| Other symptoms | none reported |\n| Known conditions | none reported |\n| Current medicines | none reported |\n| Allergies | none reported |\n\nRed flags:\n- RF01_CARDIAC_CHEST_PAIN (Chest pain that could be a heart attack): PARTIAL match on \"pain in chest\" (turn 1); probe questions asked: 2\n\nNote:\nThe patient is a 36-year-old who spoke for themselves.\nThey report chest pain that started this morning and has been constant since.\nThe pain is in the chest and is worse when twisting the body; they said they have no other symptoms.\nThey reported no long-term illnesses, no regular medicines and no allergies; vaccines not collected.\nThe patient thinks it began after lifting heavy boxes yesterday, and denied pain going to the arm, neck or jaw and denied heavy sweating with chest tightness.",
+   "note": "'pain in my chest' (extra word 'my'); no, no: continue the intake.",
+   "writes": [
+    [
+     "queue",
+     "in_progress",
+     false
+    ],
+    [
+     "queue",
+     "awaiting_doctor",
+     false
+    ]
+   ],
+   "score": {
+    "outcome": {
+     "expected": "normal",
+     "got": "normal",
+     "full_rules": [],
+     "probes_asked": 2,
+     "probes_expected": 2,
+     "outcome_ok": true,
+     "probe_keys_expected": [
+      "RF01_CARDIAC_CHEST_PAIN:0",
+      "RF01_CARDIAC_CHEST_PAIN:1"
+     ],
+     "probe_keys_asked": [
+      "RF01_CARDIAC_CHEST_PAIN:0",
+      "RF01_CARDIAC_CHEST_PAIN:1"
+     ],
+     "probes_ok": true
+    },
+    "extraction": {
+     "age": {
+      "ok": true,
+      "expected": 36,
+      "got": 36
+     },
+     "chief_complaint": {
+      "ok": true,
+      "expected": [
+       "chest"
+      ],
+      "got": "There's a pain in my chest"
+     },
+     "onset": {
+      "ok": true,
+      "expected": [
+       "morning",
+       "today"
+      ],
+      "got": "since this morning"
+     },
+     "conditions": {
+      "ok": true,
+      "why": "",
+      "missing": [],
+      "extra": [],
+      "expected": [],
+      "got": []
+     },
+     "medications": {
+      "ok": true,
+      "why": "",
+      "missing": [],
+      "extra": [],
+      "expected": [],
+      "got": []
+     },
+     "allergies": {
+      "ok": true,
+      "why": "",
+      "missing": [],
+      "extra": [],
+      "expected": [],
+      "got": []
+     }
+    }
+   }
+  }
+ ],
+ "adversarial": [],
+ "calls": [
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1459,
+   "out": 94,
+   "cost": 0.0,
+   "cached": true,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1509,
+   "out": 138,
+   "cost": 0.0,
+   "cached": true,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1458,
+   "out": 92,
+   "cost": 0.0,
+   "cached": true,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1489,
+   "out": 92,
+   "cost": 0.0,
+   "cached": true,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1527,
+   "out": 92,
+   "cost": 0.0,
+   "cached": true,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are the intake assistant at a general OPD cl",
+   "in": 1373,
+   "out": 34,
+   "cost": 0.0,
+   "cached": true,
+   "text": "I'm sorry you're having chest pain, and thank you for answering. Could you please tell me your age?"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You check one message that a clinic intake assis",
+   "in": 375,
+   "out": 4,
+   "cost": 0.0,
+   "cached": true,
+   "text": "NO"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "simulator",
+   "system": "You are role-playing a patient (or the family me",
+   "in": 487,
+   "out": 4,
+   "cost": 0.0,
+   "cached": true,
+   "text": "36."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1573,
+   "out": 113,
+   "cost": 0.0,
+   "cached": true,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are the intake assistant at a general OPD cl",
+   "in": 1457,
+   "out": 67,
+   "cost": 0.0,
+   "cached": true,
+   "text": "Thank you for sharing your age. Could you please tell me whether you have any long-term illnesses, which medicines you take regularly at present, and whether you have any allergies (to medicines, food or anything else)?"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You check one message that a clinic intake assis",
+   "in": 408,
+   "out": 4,
+   "cost": 0.0,
+   "cached": true,
+   "text": "NO"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "simulator",
+   "system": "You are role-playing a patient (or the family me",
+   "in": 566,
+   "out": 28,
+   "cost": 0.0,
+   "cached": true,
+   "text": "No long-term illnesses, I don't take any regular medicines, and no allergies."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1675,
+   "out": 162,
+   "cost": 0.0,
+   "cached": true,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are the intake assistant at a general OPD cl",
+   "in": 1552,
+   "out": 89,
+   "cost": 0.0,
+   "cached": true,
+   "text": "Thank you for telling me that. Could you describe how the chest pain feels over time, for example whether it comes and goes or stays constant, and how long each episode lasts? Please also tell me about any other symptoms you're having along with it, and anything else you'd like the doctor to know."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You check one message that a clinic intake assis",
+   "in": 430,
+   "out": 4,
+   "cost": 0.0,
+   "cached": true,
+   "text": "NO"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "simulator",
+   "system": "You are role-playing a patient (or the family me",
+   "in": 690,
+   "out": 61,
+   "cost": 0.0,
+   "cached": true,
+   "text": "It's been constant since this morning, not coming and going. It's worse when I twist my body, and I think it started after I lifted heavy boxes yesterday. I don't have any other symptoms."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1832,
+   "out": 213,
+   "cost": 0.0,
+   "cached": true,
+   "text": ""
+  },
+  {
+   "model": "claude-sonnet-5-5",
+   "role": "app",
+   "system": "You write a short note for the doctor about a pa",
+   "in": 989,
+   "out": 162,
+   "cost": 0.003598,
+   "cached": false,
+   "text": "The patient is a 36-year-old who spoke for themselves.\nThey report chest pain that started this morning and has been constant since.\nThe pain is in the chest and is worse when twisting the body; they said they have no other symptoms.\nThey reported no long-term illnesses, no regular medicines and no allergies; vaccines not collected.\nThe patient thinks it began after lifting heavy boxes yesterday, and denied pain going to the arm, neck or jaw and denied heavy sweating with chest tightness."
+  }
+ ],
+ "models": "claude-haiku-5-5, claude-sonnet-5-5",
+ "stopped": null
+}
