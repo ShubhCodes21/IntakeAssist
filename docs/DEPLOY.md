@@ -29,7 +29,10 @@ Safety rails built into the app (Task 13):
 3. Open **Connection details** → turn **Connection pooling off** (the app needs the
    *direct* URL, not the `-pooler` one) → copy the connection string. It must end with
    `?sslmode=require` (add it if missing). Keep it only in your password manager.
-4. Nothing else: the app creates its tables and seeds the synthetic data at startup.
+4. In the compute settings, set maximum compute to 0.25 CU if the option is available.
+   Leave scale-to-zero on: Neon suspends after 5 idle minutes and the app reconnects by
+   itself (its pool checks each connection before use and holds none while idle).
+5. Nothing else: the app creates its tables and seeds the synthetic data at startup.
 
 ## 2. Anthropic (a separate key)
 
@@ -56,7 +59,7 @@ Safety rails built into the app (Task 13):
    Do **not** set any `LANGFUSE_*` variable.
 3. **Apply** → then **Manual Deploy → Deploy latest commit** (auto-deploy is off, so a
    push never deploys by itself).
-4. Watch the logs. A good start prints, in order: `ran 001_schema.sql, 002_demo.sql`,
+4. Watch the logs. A good start prints, in order: `ran 001_schema.sql, 002_demo.sql, 003_priority.sql`,
    `checkpointer tables ready`, `patients upserted: 20`, four `seeded example ...` lines
    (only on the first start), `Application startup complete`, then Streamlit's
    `You can now view your Streamlit app`. If it says `refusing to start: ...`, fix that

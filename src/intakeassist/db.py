@@ -40,23 +40,36 @@ STATE_TYPES = (PatientHistory, RedFlagHit, Language, Status)
 
 _pool: ConnectionPool | None = None
 
+# Neon suspends its compute after 5 idle minutes and drops open connections. So:
+# - every connection is checked (a cheap round trip) before the pool hands it out,
+#   and a dead one is replaced, so the first request after a sleep still works;
+# - the pool keeps no connection open when idle (min_size 0) and closes idle ones
+#   after POOL_MAX_IDLE_SECONDS (< 5 min), so an idle app sends nothing to Neon.
+#   psycopg_pool closes ONE unused connection per max_idle period, so a full pool
+#   (db_pool_max_size = 5) is empty at most 5 x 60 s after the last request.
+POOL_MIN_SIZE = 0
+POOL_MAX_IDLE_SECONDS = 60.0
+
 INIT_SQL_DIR = Path(__file__).resolve().parents[2] / "db" / "init"
 
 
 def make_pool(
     conninfo: str | None = None,
     *,
-    min_size: int = 1,
+    min_size: int = POOL_MIN_SIZE,
     max_size: int | None = None,
     open: bool = True,
 ) -> ConnectionPool:
-    """Create a new connection pool (DATABASE_URL and max size from settings by default)."""
+    """Create a new connection pool (DATABASE_URL and max size from settings by default).
+    Connections are checked before use and closed after POOL_MAX_IDLE_SECONDS idle."""
     settings = get_settings()
     return ConnectionPool(
         conninfo or settings.database_url,
         min_size=min_size,
         max_size=max_size or settings.db_pool_max_size,
         kwargs=dict(CONNECTION_KWARGS),
+        check=ConnectionPool.check_connection,
+        max_idle=POOL_MAX_IDLE_SECONDS,
         open=open,
     )
 
@@ -82,7 +95,8 @@ def make_serializer() -> JsonPlusSerializer:
 
 
 def get_checkpointer(pool: ConnectionPool | None = None) -> PostgresSaver:
-    """A PostgresSaver on the given pool (default: the app-wide pool)."""
+    """A PostgresSaver on the given pool (default: the app-wide pool, the same one
+    store.py uses, so it gets the same connection check)."""
     return PostgresSaver(pool or get_pool(), serde=make_serializer())
 
 
