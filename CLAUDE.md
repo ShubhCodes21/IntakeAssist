@@ -216,3 +216,82 @@ positives, turns, guard leaks; results to `eval/results/`. Real runs = STOP 1.
 **Task 11 — README.** Status, how to run, architecture, honest results from
 Task 10 only, "synthetic data only, not for diagnosis", "rules reviewed by a
 practising physician".
+
+---
+
+## 8. Approved plan, part 2: UI polish and public demo (added 31 Dec 2026)
+
+Shubh's decisions: polish the existing Streamlit UI (no new frontend);
+free hosting on Render (free web service, Docker) + Neon (free Postgres),
+both in Singapore; access-code gate + daily spend cap. Same rules as above:
+STOP points in section 2 still apply, plus the new ones marked **STOP** here.
+
+**Task 12 — UI polish (local only).**
+- `.streamlit/config.toml` theme: calm clinical palette (one accent colour,
+  white/off-white background), readable font sizes. Small custom CSS in one
+  file (`ui/style.py`), no external CSS/JS from CDNs.
+- Landing page: one-paragraph "what this is", the demo banner (below), two
+  big buttons (Patient chat / Doctor queue), and 4 "Try a scenario" buttons
+  that pre-fill a synthetic opening message: English knee pain (70 y),
+  Hindi cough, Hinglish fever, Hinglish chest pain ("seene me halka dard").
+- Patient chat: chat bubbles, a language chip (EN / हिंदी / Hinglish) from
+  state, a turn counter ("question 3 of up to 8"), and when the status is
+  URGENT a full-width red panel with the fixed message and 108 / 112 in
+  large text; the input is then disabled. "Start a new chat" button.
+- Doctor queue: cards with a status badge (URGENT red, safety-question hit
+  amber, routine grey), patient age, chief complaint, language, time.
+  Review view: summary on the left, editable text on the right, Approve
+  button, and the diff shown after approval.
+- Demo banner on every page: "Demo with synthetic patients only. Not a
+  medical service. Do not enter real health information. In an emergency
+  call 108 or 112."
+- No real API calls for this task: develop against the existing cache or a
+  mocked client. Take 4 screenshots (landing, chat, urgent, doctor review)
+  into `docs/screenshots/`. Any real call = STOP 1 with an estimate.
+- Tests still pass; ruff clean. REPORT with the screenshots' paths.
+
+**Task 13 — Deploy prep (local only, no accounts, no pushes that deploy).**
+- Settings: `demo_mode: bool = False`, `demo_access_code: str = ""`,
+  `daily_budget_usd: float = 0.50`, `max_sessions_per_day: int = 40`.
+- Access gate (demo mode only): Streamlit asks for the code before any page;
+  compare with `hmac.compare_digest`; 5 wrong tries locks that browser
+  session. If `demo_mode` is on and the code is empty, the app refuses to
+  start (fail closed). FastAPI stays bound to 127.0.0.1 inside the container,
+  so it is never public.
+- Spend cap: record tokens × model price for every uncached LLM call in a
+  `llm_usage` table (prices in config, Haiku $0.10/$0.50, Sonnet $2/$10 per
+  million). When today's total (Asia/Kolkata day) reaches the budget, or the
+  session count does, new chats get a polite "demo limit reached for today,
+  try tomorrow" message; no LLM call is made.
+- Visitor isolation: each browser session gets a random owner id; the doctor
+  queue shows the seeded synthetic examples plus that visitor's own chats
+  only. Demo chats older than 24 h are deleted at startup and once an hour.
+- Langfuse: off in the deployed app (keys simply not set there). Note this in
+  `docs/DEPLOY.md`.
+- Container: `Dockerfile` (python slim + uv, non-root user, `uv sync --frozen
+  --no-dev`), `scripts/start.sh` runs uvicorn on 127.0.0.1:8001 in the
+  background and Streamlit on `0.0.0.0:$PORT` (override the address by flag,
+  leave the local `config.toml` as is). Health check `/_stcore/health`.
+  Startup runs the DB init SQL idempotently (`IF NOT EXISTS`) and
+  `checkpointer.setup()`. Small pool (max 5). Database URL from env with
+  `sslmode=require`; use Neon's direct (non-pooler) URL.
+- `render.yaml`: one Docker web service, plan free, region singapore,
+  `autoDeploy: false`, env vars listed with `sync: false` (values are set by
+  Shubh in the Render dashboard, never in the repo).
+- `docs/DEPLOY.md`: the click-by-click steps Shubh does himself (Neon project
+  in AWS Singapore; a separate Anthropic key named `intakeassist-demo`;
+  Render service from the private repo; which env vars to set; how to seed;
+  how to revoke the key).
+- Verify locally: `docker build`, run the container against the local
+  Postgres on 5434 with `DEMO_MODE=true` and a dummy code, check the gate,
+  the cap (set budget to 0 to see the limit message), and isolation. Tests
+  for gate, cap and isolation. REPORT.
+
+**Task 14 — STOP. Go live (Shubh does the account steps).**
+Shubh creates the Neon project and the Render service and types every secret
+into the dashboards himself. Claude Code never sees or handles the database
+URL, the API key or the access code. Then Claude Code may: check the public
+URL's health endpoint, read Render's build logs that Shubh pastes, and fix
+build problems. One real smoke chat on the live site is done by Shubh in his
+browser. Then add the live link (not the code) and the screenshots to the
+README. Making the GitHub repo public stays Shubh's decision.
