@@ -49,7 +49,7 @@ doctor; the better summary is needed too.
 | what | change |
 |---|---|
 | How many days | Onset was already a required field, so it is always asked before the summary; no new question. |
-| Priority | New PRIORITY level in the doctor queue (urgent, then priority, then the rest), set in code when the structured history has both a headache and high BP among the patient's own conditions. Reason shown to the doctor: "Headache with known high BP". Not an emergency: no urgent exit, nothing extra shown to the patient. |
+| Priority | New PRIORITY level in the doctor queue (urgent, then priority, then the rest), set in code when the structured history has both a headache and high BP among the patient's own conditions. Reason shown to the doctor: "Headache with known high BP". A plain "BP" as the patient's own condition ("BP hai", "BP ki problem", "बीपी है") also counts, since in India it normally means high BP (Shubh, 31 Dec 2026); the reason then reads "Headache with known BP problem", to match the patient's words. Low, normal or checked-and-fine BP, a denied BP, a relative's BP and a BP medicine alone don't count. Not an emergency: no urgent exit, nothing extra shown to the patient. |
 | Better summary | The new note format (above); Summary 4 regenerated for her in `physician_review_summary4.md`. |
 
 ## Her review of the AI check (Task 15c)

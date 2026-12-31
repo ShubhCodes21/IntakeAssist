@@ -18,7 +18,7 @@ from intakeassist.nodes import (
     red_flag_check,
     topics_to_ask,
 )
-from intakeassist.priority import HEADACHE_HIGH_BP, priority_reason
+from intakeassist.priority import HEADACHE_BP_PROBLEM, HEADACHE_HIGH_BP, priority_reason
 from intakeassist.state import PatientHistory, Status, is_pain_complaint, missing_fields
 
 CONFIG = {"configurable": {"thread_id": "t-15"}}
@@ -72,6 +72,62 @@ def test_priority_for_headache_with_high_bp(history):
 def test_no_priority_otherwise(history):
     assert priority_reason(history) is None
     assert priority_reason(None) is None
+
+
+@pytest.mark.parametrize(
+    "conditions",
+    [
+        ["BP"],
+        ["BP hai"],
+        ["BP ki problem"],
+        ["BP ka mareez"],
+        ["blood pressure problem"],
+        ["बीपी है"],
+        ["बीपी की समस्या"],
+        ["thyroid", "BP"],
+    ],
+)
+def test_plain_bp_counts_with_its_own_reason(conditions):
+    history = H("mujhe 3 din se sir dard hai", conditions=conditions)
+    assert priority_reason(history) == HEADACHE_BP_PROBLEM == "Headache with known BP problem"
+
+
+def test_high_bp_wording_wins_over_plain_bp():
+    history = H("headache", conditions=["BP", "high blood pressure"])
+    assert priority_reason(history) == HEADACHE_HIGH_BP
+
+
+@pytest.mark.parametrize(
+    "conditions",
+    [
+        ["low BP"],
+        ["BP low rehta hai"],
+        ["BP kam rehta hai"],
+        ["बीपी कम रहता है"],
+        ["BP normal hai"],
+        ["BP checked and fine"],
+        ["BP check karwaya tha, theek tha"],
+        ["बीपी ठीक है"],
+        ["no BP"],
+        ["BP nahi hai"],
+        ["बीपी नहीं है"],
+        ["papa ko BP hai"],
+        ["mother has BP"],
+        ["BP ki dawai"],  # a BP medicine alone
+        ["takes BP tablets"],
+    ],
+)
+def test_plain_bp_exclusions(conditions):
+    assert priority_reason(H("sir dard", conditions=conditions)) is None
+
+
+def test_bp_medicine_in_medications_alone_does_not_count():
+    history = H("sir dard", conditions=[], medications=["BP ki goli", "Telma 40"])
+    assert priority_reason(history) is None
+
+
+def test_plain_bp_without_headache_does_not_count():
+    assert priority_reason(H("cough", conditions=["BP"])) is None
 
 
 def _state(history, **kw):

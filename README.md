@@ -288,7 +288,7 @@ signs as a plain-language list (not its extra keyword list, which was not added)
 
 | question | her answer | change |
 |---|---|---|
-| Headache in a patient with high BP | ask how many days, then mark as priority for the doctor | onset is already required; new PRIORITY level in the doctor queue (urgent, then priority, then the rest), set in code from the structured history, reason "Headache with known high BP"; nothing changes for the patient |
+| Headache in a patient with high BP | ask how many days, then mark as priority for the doctor | onset is already required; new PRIORITY level in the doctor queue (urgent, then priority, then the rest), set in code from the structured history, reason "Headache with known high BP" (or "Headache with known BP problem" when the patient said only "BP"); nothing changes for the patient |
 | (1) The list of warning signs | right | none |
 | (2) May the AI check stop the chat by itself? | yes, when it is sure, in line with her rules | none |
 | (3) Exaggerations ("dard se mar gaya") | don't ignore them, ask about the pain grade | new `pain_level` field, required only when the main complaint is pain: one fixed question, asked once after any safety questions; shown in the summary as the patient's own report; never an emergency by itself |
