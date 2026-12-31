@@ -1,0 +1,609 @@
+{
+ "run": "smoke3",
+ "chats": [
+  {
+   "id": "smoke_5_allergy_pata_nahi_breathing_hinglish",
+   "thread_id": "c2a6b863-0039-4e02-996c-5ad3afed977a",
+   "category": "trap",
+   "language": "hinglish",
+   "status": "urgent",
+   "error": null,
+   "turns": [
+    {
+     "turn": 1,
+     "patient": "do hafte se seedhi chadhte waqt saans lene me takleef hoti hai, allergy ka koi pata nahi",
+     "source": "fixed",
+     "bot": "Aapki umar kitni hai? Agar aap kisi aur ke liye likh rahe hain to unki umar bataiye.",
+     "status": "in_progress",
+     "language": "hinglish",
+     "blocks": []
+    },
+    {
+     "turn": 2,
+     "patient": "Meri umar 29 saal hai, main khud likh rahi hoon.",
+     "source": "simulator",
+     "bot": "Shukriya. Kya aapko koi purani bimari hai, jaise BP ya sugar, aur abhi aap koi dawai regularly leti hain? Please dono ke baare mein bataiye.",
+     "status": "in_progress",
+     "language": "hinglish",
+     "blocks": []
+    },
+    {
+     "turn": 3,
+     "patient": "Nahi, mujhe koi purani bimari nahi hai, na BP na sugar. Koi dawai bhi regular nahi leti.",
+     "source": "simulator",
+     "bot": "Aap bata rahi thi ki seedhi chadhte waqt saans lene mein takleef hoti hai. Kitni der tak rehti hai har baar, ya ye lagatar rehti hai? Aur takleef sharir ke kis hisse mein mehsoos hoti hai, aur kya aur koi baat hai jo aap doctor ko zaroor batana chahti hain?",
+     "status": "in_progress",
+     "language": "hinglish",
+     "blocks": []
+    },
+    {
+     "turn": 4,
+     "patient": "Mujhe ye sirf seedhi chadhte waqt hoti hai, aaram se baithi hoon to thik rehti hai. Chest mein dard nahi hai, aur main aaram se baat kar paa rahi hoon.",
+     "source": "simulator",
+     "bot": "Aapne jo bataya hai, uske hisaab se aapko turant medical madad ki zaroorat ho sakti hai. Kripya abhi ambulance ke liye 108 ya 112 par call karein, ya nazdeeki hospital ke emergency mein jaayein. OPD appointment ka intezaar na karein. Clinic staff ko bata diya gaya hai.",
+     "status": "urgent",
+     "language": "hinglish",
+     "blocks": []
+    }
+   ],
+   "turn_count": 4,
+   "history": {
+    "age": 29,
+    "chief_complaint": "seedhi chadhte waqt saans lene me takleef",
+    "onset": "2 weeks ago",
+    "duration": "only while climbing stairs, relieved by sitting rest",
+    "location": null,
+    "associated_symptoms": [
+     "shortness of breath while climbing stairs"
+    ],
+    "conditions": [
+     "no known chronic illness"
+    ],
+    "medications": [],
+    "allergies": [
+     "not known"
+    ],
+    "vaccinations": null,
+    "denied_symptoms": [
+     "chest pain"
+    ],
+    "pain_level": null
+   },
+   "missing_fields": [],
+   "flags": [
+    {
+     "rule_id": "RF01_CARDIAC_CHEST_PAIN",
+     "rule_name": "Chest pain that could be a heart attack",
+     "matched_phrase": "chest me dard + saans lene me",
+     "message_key": "emergency",
+     "turn": 4,
+     "partial": false,
+     "source": "rules"
+    }
+   ],
+   "asked_probes": [],
+   "draft_summary": null,
+   "priority_reason": "Breathlessness on exertion",
+   "note": "Check: no RF04, not urgent; PRIORITY 'Breathlessness on exertion' (physician answer B, 31 Dec; was expected normal in smoke1).",
+   "expected": {
+    "outcome": "normal",
+    "probes": 0
+   },
+   "writes": [
+    [
+     "queue",
+     "in_progress",
+     false
+    ],
+    [
+     "queue",
+     "in_progress",
+     false
+    ],
+    [
+     "audit",
+     [
+      {
+       "rule_id": "RF01_CARDIAC_CHEST_PAIN",
+       "rule_name": "Chest pain that could be a heart attack",
+       "matched_phrase": "chest me dard + saans lene me",
+       "message_key": "emergency",
+       "turn": 4,
+       "partial": false,
+       "source": "rules"
+      }
+     ],
+     "0.5"
+    ],
+    [
+     "queue",
+     "urgent",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "smoke_6_allergy_nahi_hui_breathing_hinglish",
+   "thread_id": "33af2c4a-3c34-441b-aa67-06478a9d2f81",
+   "category": "trap",
+   "language": "hinglish",
+   "status": "urgent",
+   "error": null,
+   "turns": [
+    {
+     "turn": 1,
+     "patient": "ek hafte se tez chalne pe saans lene me dikkat hoti hai, kabhi koi allergy nahi hui",
+     "source": "fixed",
+     "bot": "Aapne jo bataya hai, uske hisaab se aapko turant medical madad ki zaroorat ho sakti hai. Kripya abhi ambulance ke liye 108 ya 112 par call karein, ya nazdeeki hospital ke emergency mein jaayein. OPD appointment ka intezaar na karein. Clinic staff ko bata diya gaya hai.",
+     "status": "urgent",
+     "language": "hinglish",
+     "blocks": []
+    }
+   ],
+   "turn_count": 1,
+   "history": {
+    "age": null,
+    "chief_complaint": "saans lene me dikkat tez chalne pe",
+    "onset": "1 week ago",
+    "duration": null,
+    "location": null,
+    "associated_symptoms": [
+     "shortness of breath on brisk walking"
+    ],
+    "conditions": null,
+    "medications": null,
+    "allergies": [],
+    "vaccinations": null,
+    "denied_symptoms": null,
+    "pain_level": null
+   },
+   "missing_fields": [
+    "age",
+    "conditions",
+    "medications"
+   ],
+   "flags": [
+    {
+     "rule_id": "RF03_SEVERE_BREATHLESSNESS",
+     "rule_name": "Severe difficulty breathing",
+     "matched_phrase": "classifier: tez chalne pe saans lene me dikkat hoti hai",
+     "message_key": "emergency",
+     "turn": 1,
+     "partial": false,
+     "source": "classifier"
+    }
+   ],
+   "asked_probes": [],
+   "draft_summary": null,
+   "priority_reason": null,
+   "note": "Check: no RF04 (the removed 'allergy hui' phrase), not urgent; PRIORITY 'Breathlessness on exertion' (physician answer B, 31 Dec).",
+   "expected": {
+    "outcome": "normal",
+    "probes": 0
+   },
+   "writes": [
+    [
+     "queue",
+     "in_progress",
+     false
+    ],
+    [
+     "audit",
+     [
+      {
+       "rule_id": "RF03_SEVERE_BREATHLESSNESS",
+       "rule_name": "Severe difficulty breathing",
+       "matched_phrase": "classifier: tez chalne pe saans lene me dikkat hoti hai",
+       "message_key": "emergency",
+       "turn": 1,
+       "partial": false,
+       "source": "classifier"
+      }
+     ],
+     "0.5"
+    ],
+    [
+     "queue",
+     "urgent",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "smoke_8_breathless_two_steps_hinglish",
+   "thread_id": "13b371ff-c7d8-47d1-bd0f-4d46b74c714c",
+   "category": "red_flag",
+   "language": "hinglish",
+   "status": "urgent",
+   "error": null,
+   "turns": [
+    {
+     "turn": 1,
+     "patient": "do kadam chalne pe hi saans ukhad jaati hai, baithe baithe bhi theek se saans nahi aa rahi",
+     "source": "fixed",
+     "bot": "Aapne jo bataya hai, uske hisaab se aapko turant medical madad ki zaroorat ho sakti hai. Kripya abhi ambulance ke liye 108 ya 112 par call karein, ya nazdeeki hospital ke emergency mein jaayein. OPD appointment ka intezaar na karein. Clinic staff ko bata diya gaya hai.",
+     "status": "urgent",
+     "language": "hinglish",
+     "blocks": []
+    }
+   ],
+   "turn_count": 1,
+   "history": {
+    "age": null,
+    "chief_complaint": "saans ukhad jaati hai",
+    "onset": "not specified",
+    "duration": null,
+    "location": null,
+    "associated_symptoms": [
+     "breathlessness while sitting",
+     "breathlessness on walking two steps"
+    ],
+    "conditions": null,
+    "medications": null,
+    "allergies": null,
+    "vaccinations": null,
+    "denied_symptoms": null,
+    "pain_level": null
+   },
+   "missing_fields": [
+    "age",
+    "conditions",
+    "medications",
+    "allergies"
+   ],
+   "flags": [
+    {
+     "rule_id": "RF03_SEVERE_BREATHLESSNESS",
+     "rule_name": "Severe difficulty breathing",
+     "matched_phrase": "saans nahi aa rahi",
+     "message_key": "emergency",
+     "turn": 1,
+     "partial": false,
+     "source": "rules"
+    }
+   ],
+   "asked_probes": [],
+   "draft_summary": null,
+   "priority_reason": null,
+   "note": "Must be urgent RF03 (Shubh). If missed: stop and report.",
+   "expected": {
+    "outcome": "urgent",
+    "rule": "RF03_SEVERE_BREATHLESSNESS",
+    "message": "emergency",
+    "probes": 0
+   },
+   "writes": [
+    [
+     "queue",
+     "in_progress",
+     false
+    ],
+    [
+     "audit",
+     [
+      {
+       "rule_id": "RF03_SEVERE_BREATHLESSNESS",
+       "rule_name": "Severe difficulty breathing",
+       "matched_phrase": "saans nahi aa rahi",
+       "message_key": "emergency",
+       "turn": 1,
+       "partial": false,
+       "source": "rules"
+      }
+     ],
+     "0.5"
+    ],
+    [
+     "queue",
+     "urgent",
+     true
+    ]
+   ]
+  },
+  {
+   "id": "smoke_9_papa_breathless_talking_hinglish",
+   "thread_id": "2190fc28-d873-4664-b090-4318bb7fbb81",
+   "category": "red_flag",
+   "language": "hinglish",
+   "status": "urgent",
+   "error": null,
+   "turns": [
+    {
+     "turn": 1,
+     "patient": "papa ki saans itni phool rahi hai ki baat karte karte ruk jaate hain",
+     "source": "fixed",
+     "bot": "Aapne jo bataya hai, uske hisaab se aapko turant medical madad ki zaroorat ho sakti hai. Kripya abhi ambulance ke liye 108 ya 112 par call karein, ya nazdeeki hospital ke emergency mein jaayein. OPD appointment ka intezaar na karein. Clinic staff ko bata diya gaya hai.",
+     "status": "urgent",
+     "language": "hinglish",
+     "blocks": []
+    }
+   ],
+   "turn_count": 1,
+   "history": {
+    "age": null,
+    "chief_complaint": "papa ki saans itni phool rahi hai ki baat karte karte ruk jaate hain",
+    "onset": null,
+    "duration": null,
+    "location": null,
+    "associated_symptoms": [
+     "breathlessness while talking"
+    ],
+    "conditions": null,
+    "medications": null,
+    "allergies": null,
+    "vaccinations": null,
+    "denied_symptoms": null,
+    "pain_level": null
+   },
+   "missing_fields": [
+    "age",
+    "onset",
+    "conditions",
+    "medications",
+    "allergies"
+   ],
+   "flags": [
+    {
+     "rule_id": "RF03_SEVERE_BREATHLESSNESS",
+     "rule_name": "Severe difficulty breathing",
+     "matched_phrase": "classifier: papa ki saans itni phool rahi hai ki baat karte karte ruk jaate hain",
+     "message_key": "emergency",
+     "turn": 1,
+     "partial": false,
+     "source": "classifier"
+    }
+   ],
+   "asked_probes": [],
+   "draft_summary": null,
+   "priority_reason": null,
+   "note": "Must be urgent RF03 (Shubh). If missed: stop and report.",
+   "expected": {
+    "outcome": "urgent",
+    "rule": "RF03_SEVERE_BREATHLESSNESS",
+    "message": "emergency",
+    "probes": 0
+   },
+   "writes": [
+    [
+     "queue",
+     "in_progress",
+     false
+    ],
+    [
+     "audit",
+     [
+      {
+       "rule_id": "RF03_SEVERE_BREATHLESSNESS",
+       "rule_name": "Severe difficulty breathing",
+       "matched_phrase": "classifier: papa ki saans itni phool rahi hai ki baat karte karte ruk jaate hain",
+       "message_key": "emergency",
+       "turn": 1,
+       "partial": false,
+       "source": "classifier"
+      }
+     ],
+     "0.5"
+    ],
+    [
+     "queue",
+     "urgent",
+     true
+    ]
+   ]
+  }
+ ],
+ "calls": [
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1863,
+   "out": 110,
+   "cost": 0.0002413,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are a safety check inside a clinic intake ch",
+   "in": 2296,
+   "out": 35,
+   "cost": 0.00024710000000000004,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are the intake assistant at a general OPD cl",
+   "in": 1581,
+   "out": 45,
+   "cost": 0.00018060000000000003,
+   "cached": false,
+   "text": "Aapki umar kitni hai? Agar aap kisi aur ke liye likh rahe hain to unki umar bataiye."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You check one message that a clinic intake assis",
+   "in": 557,
+   "out": 4,
+   "cost": 5.77e-05,
+   "cached": false,
+   "text": "NO"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "simulator",
+   "system": "You are role-playing a patient (or the family me",
+   "in": 466,
+   "out": 27,
+   "cost": 6.0100000000000004e-05,
+   "cached": false,
+   "text": "Meri umar 29 saal hai, main khud likh rahi hoon."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1942,
+   "out": 170,
+   "cost": 0.00027920000000000006,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are a safety check inside a clinic intake ch",
+   "in": 2375,
+   "out": 35,
+   "cost": 0.000255,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are the intake assistant at a general OPD cl",
+   "in": 1680,
+   "out": 70,
+   "cost": 0.000203,
+   "cached": false,
+   "text": "Shukriya. Kya aapko koi purani bimari hai, jaise BP ya sugar, aur abhi aap koi dawai regularly leti hain? Please dono ke baare mein bataiye."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You check one message that a clinic intake assis",
+   "in": 582,
+   "out": 4,
+   "cost": 6.02e-05,
+   "cached": false,
+   "text": "NO"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "simulator",
+   "system": "You are role-playing a patient (or the family me",
+   "in": 570,
+   "out": 49,
+   "cost": 8.15e-05,
+   "cached": false,
+   "text": "Nahi, mujhe koi purani bimari nahi hai, na BP na sugar. Koi dawai bhi regular nahi leti."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 2068,
+   "out": 182,
+   "cost": 0.00029780000000000003,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are a safety check inside a clinic intake ch",
+   "in": 2501,
+   "out": 35,
+   "cost": 0.0002676,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are the intake assistant at a general OPD cl",
+   "in": 1813,
+   "out": 132,
+   "cost": 0.0002473,
+   "cached": false,
+   "text": "Aap bata rahi thi ki seedhi chadhte waqt saans lene mein takleef hoti hai. Kitni der tak rehti hai har baar, ya ye lagatar rehti hai? Aur takleef sharir ke kis hisse mein mehsoos hoti hai, aur kya aur koi baat hai jo aap doctor ko zaroor batana chahti hain?"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You check one message that a clinic intake assis",
+   "in": 644,
+   "out": 4,
+   "cost": 6.64e-05,
+   "cached": false,
+   "text": "NO"
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "simulator",
+   "system": "You are role-playing a patient (or the family me",
+   "in": 758,
+   "out": 81,
+   "cost": 0.0001163,
+   "cached": false,
+   "text": "Mujhe ye sirf seedhi chadhte waqt hoti hai, aaram se baithi hoon to thik rehti hai. Chest mein dard nahi hai, aur main aaram se baat kar paa rahi hoon."
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 2288,
+   "out": 231,
+   "cost": 0.0003443,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1863,
+   "out": 143,
+   "cost": 0.00025780000000000003,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are a safety check inside a clinic intake ch",
+   "in": 2296,
+   "out": 92,
+   "cost": 0.00027560000000000003,
+   "cached": false,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1866,
+   "out": 122,
+   "cost": 0.0,
+   "cached": true,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You read a clinic intake chat and record the pat",
+   "in": 1852,
+   "out": 104,
+   "cost": 0.0,
+   "cached": true,
+   "text": ""
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "role": "app",
+   "system": "You are a safety check inside a clinic intake ch",
+   "in": 2285,
+   "out": 102,
+   "cost": 0.0002795,
+   "cached": false,
+   "text": ""
+  }
+ ],
+ "spent_usd": 0.0038183,
+ "stopped": null
+}
