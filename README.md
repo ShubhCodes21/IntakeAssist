@@ -307,6 +307,14 @@ and mark the case PRIORITY for the doctor. So the AI check's RF03 description no
 excludes breathlessness only on exertion (at rest, while talking, or after only a few
 steps on flat ground still counts), RF03 in rules.yaml is unchanged, and a new PRIORITY
 reason "Breathlessness on exertion" is set in code. A chat with two reasons shows both.
+When a family member types for the patient, the relative they describe is the patient
+and the priority reasons apply; only a relative who is not the patient is excluded.
+
+**Built, but not always reached:** in smoke test smoke3 both exertion-only chats (2 of
+2) still ended in the 108/112 message. In one, the AI check flagged RF03 against its own
+description, and an AI-check hit cannot be overruled (it only adds hits). In the other,
+the patient's "Chest mein dard nahi hai" matched the chest-pain rule, because the phrase
+rules do not handle negation. Both are accepted as limitations (see Limitations).
 
 **All of these changes (Tasks 15, 15b, 15c) came after the eval runs and are not
 measured by any of them.** The eval is frozen; v4-holdout measured the version before
@@ -431,6 +439,11 @@ Effects in v2:
 - **Pain question can repeat what was said.** The pain-level question is skipped only
   when the patient has clearly graded the pain. In smoke test smoke1 a patient who had
   just said he couldn't sleep was still asked "Dard kitna hai…" once.
+- **Exertion-only breathlessness can still get 108/112.** The physician asked for
+  PRIORITY instead, and it is built, but in smoke test smoke3 both such chats (2 of 2)
+  still ended in the emergency message: once because the AI check flagged RF03 despite
+  its description, once because of the negation limitation above ("Chest mein dard nahi
+  hai"). No veto of AI-check hits and no rule-engine change is planned.
 - **Duration vs timing.** "Duration" should hold how long each episode lasts, but the
   extractor sometimes puts when it happens there ("Mostly in the evening", smoke test
   smoke2, chat 1).

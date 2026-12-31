@@ -50,25 +50,72 @@ _EXERTION = re.compile(
     r"|सीढी|सीढि|चढ|तेज\s?चल"
 )
 _CLAUSE = re.compile(r"[,;.!?|।]")
-# An item that denies the sign, is about low / normal BP, or about someone else.
-_NOT_THE_PATIENTS = re.compile(
+# An item that denies the sign, or is about low / normal BP.
+_DENIED = re.compile(
     r"\b(?:no|not|never|without|denies|nahi|nahin)\b|नहीं|\blow\b|\bnormal\b|लो\s?बीपी"
-    r"|\b(?:father|mother|brother|sister|family|dad|mom|papa|mummy|maa|bhai|behen|wife"
-    r"|husband|son|daughter)\b|पिता|माँ|मां|भाई|बहन"
 )
 
+# Relatives, by relation (Shubh, 31 Dec 2026). When a family member types for the
+# patient ("papa ki saans seedhi chadhne pe phoolti hai", "mummy ko sir dard hai, unhe
+# BP hai"), that relative IS the patient. Only a relative who is NOT the patient is
+# excluded ("mere bhai ko BP hai" when the patient types for themselves). Who the
+# patient is comes from the chief complaint and the first patient message; when it is
+# unclear, priority is set (it only changes the queue order).
+_RELATIONS: dict[str, tuple[str, ...]] = {
+    "father": ("father", "dad", "daddy", "papa", "pappa", "pitaji", "पिता", "पिताजी", "पापा"),
+    "mother": ("mother", "mom", "mummy", "mumma", "maa", "mata", "mataji", "माँ", "मां",
+               "मम्मी", "माता", "माताजी"),
+    "brother": ("brother", "bhai", "bhaiya", "भाई", "भैया"),
+    "sister": ("sister", "behen", "bahen", "behan", "didi", "बहन", "दीदी"),
+    "wife": ("wife", "patni", "पत्नी"),
+    "husband": ("husband", "pati", "पति"),
+    "son": ("son", "beta", "बेटा"),
+    "daughter": ("daughter", "beti", "बेटी"),
+    "grandparent": ("grandfather", "grandmother", "grandpa", "grandma", "dada", "dadi",
+                    "nana", "nani", "दादा", "दादी", "नाना", "नानी"),
+    "family": ("family", "parivar", "परिवार"),
+}  # fmt: skip
 
-def _has(items: list[str], sign: re.Pattern[str], also_not: re.Pattern[str] | None = None) -> bool:
+
+def _word(term: str) -> str:
+    term = re.escape(normalize(term))
+    if term[0].isascii():
+        return rf"\b{term}\b"
+    return rf"(?<![\u0900-\u097f]){term}(?![\u0900-\u097f])"  # whole Devanagari word
+
+
+_RELATION_RE = {
+    relation: re.compile("|".join(_word(t) for t in terms))
+    for relation, terms in _RELATIONS.items()
+}
+
+
+def _relations(text: str) -> set[str]:
+    text = normalize(text)
+    return {relation for relation, pattern in _RELATION_RE.items() if pattern.search(text)}
+
+
+def _someone_else(text: str, patient: set[str]) -> bool:
+    """True if `text` names a relative who is not the patient."""
+    return bool(_relations(text) - patient)
+
+
+def _has(
+    items: list[str],
+    sign: re.Pattern[str],
+    patient: set[str],
+    also_not: re.Pattern[str] | None = None,
+) -> bool:
     for item in items:
         text = normalize(item)
-        if not sign.search(text) or _NOT_THE_PATIENTS.search(text):
+        if not sign.search(text) or _DENIED.search(text) or _someone_else(text, patient):
             continue
         if also_not is None or not also_not.search(text):
             return True
     return False
 
 
-def _breathless_on_exertion(items: list[str]) -> bool:
+def _breathless_on_exertion(items: list[str], patient: set[str]) -> bool:
     """Breathlessness and stairs / climbing / fast walking in the same clause of one
     item, and that clause neither denies it nor is about someone else."""
     for item in items:
@@ -76,22 +123,29 @@ def _breathless_on_exertion(items: list[str]) -> bool:
             if (
                 _BREATHLESS.search(clause)
                 and _EXERTION.search(clause)
-                and not _NOT_THE_PATIENTS.search(clause)
+                and not _DENIED.search(clause)
+                and not _someone_else(clause, patient)
             ):
                 return True
     return False
 
 
-def priority_reasons(history: PatientHistory | None) -> list[str]:
+def priority_reasons(history: PatientHistory | None, first_message: str = "") -> list[str]:
     """Every doctor-queue priority reason that applies, in a fixed order. Read only
     from the patient's own complaint and reported symptoms (never denied symptoms or
-    medicines). Urgent always wins: the caller sets priority only without a full hit."""
+    medicines). Urgent always wins: the caller sets priority only without a full hit.
+    `first_message`: the first patient message, which usually says whom the chat is
+    about ("papa ko ...")."""
+    if history is None:
+        return []
+    # The relatives named in the complaint or the opening message are the patient.
+    patient = _relations(history.chief_complaint or "") | _relations(first_message)
     reasons = []
-    headache = _headache_reason(history)
+    headache = _headache_reason(history, patient)
     if headache:
         reasons.append(headache)
-    if history is not None and _breathless_on_exertion(
-        [history.chief_complaint or "", *(history.associated_symptoms or [])]
+    if _breathless_on_exertion(
+        [history.chief_complaint or "", *(history.associated_symptoms or [])], patient
     ):
         reasons.append(BREATHLESS_ON_EXERTION)
     return reasons
@@ -104,25 +158,23 @@ def combine_reasons(old: str | None, new: list[str]) -> str | None:
     return REASON_SEPARATOR.join(out) or None
 
 
-def priority_reason(history: PatientHistory | None) -> str | None:
+def priority_reason(history: PatientHistory | None, first_message: str = "") -> str | None:
     """All reasons joined with "; " (for example "Headache with known BP problem;
     Breathlessness on exertion"), or None."""
-    return combine_reasons(None, priority_reasons(history))
+    return combine_reasons(None, priority_reasons(history, first_message))
 
 
-def _headache_reason(history: PatientHistory | None) -> str | None:
+def _headache_reason(history: PatientHistory, patient: set[str]) -> str | None:
     """A reason when the history has a headache (chief complaint or other symptoms)
     AND a BP problem among the patient's own known conditions; else None.
     HEADACHE_HIGH_BP if the condition says high BP, HEADACHE_BP_PROBLEM if it says
     only "BP". Medicines are never read."""
-    if history is None:
-        return None
     symptoms = [history.chief_complaint or "", *(history.associated_symptoms or [])]
-    if not _has(symptoms, _HEADACHE):
+    if not _has(symptoms, _HEADACHE, patient):
         return None
     conditions = history.conditions or []
-    if _has(conditions, _HIGH_BP):
+    if _has(conditions, _HIGH_BP, patient):
         return HEADACHE_HIGH_BP
-    if _has(conditions, _PLAIN_BP, _NOT_A_BP_PROBLEM):
+    if _has(conditions, _PLAIN_BP, patient, _NOT_A_BP_PROBLEM):
         return HEADACHE_BP_PROBLEM
     return None

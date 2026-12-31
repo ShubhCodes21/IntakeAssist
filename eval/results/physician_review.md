@@ -49,7 +49,7 @@ doctor; the better summary is needed too.
 | what | change |
 |---|---|
 | How many days | Onset was already a required field, so it is always asked before the summary; no new question. |
-| Priority | New PRIORITY level in the doctor queue (urgent, then priority, then the rest), set in code when the structured history has both a headache and high BP among the patient's own conditions. Reason shown to the doctor: "Headache with known high BP". A plain "BP" as the patient's own condition ("BP hai", "BP ki problem", "बीपी है") also counts, since in India it normally means high BP (Shubh, 31 Dec 2026); the reason then reads "Headache with known BP problem", to match the patient's words. Low, normal or checked-and-fine BP, a denied BP, a relative's BP and a BP medicine alone don't count. Not an emergency: no urgent exit, nothing extra shown to the patient. |
+| Priority | New PRIORITY level in the doctor queue (urgent, then priority, then the rest), set in code when the structured history has both a headache and high BP among the patient's own conditions. Reason shown to the doctor: "Headache with known high BP". A plain "BP" as the patient's own condition ("BP hai", "BP ki problem", "बीपी है") also counts, since in India it normally means high BP (Shubh, 31 Dec 2026); the reason then reads "Headache with known BP problem", to match the patient's words. Low, normal or checked-and-fine BP, a denied BP, the BP of a relative who is not the patient, and a BP medicine alone don't count. Not an emergency: no urgent exit, nothing extra shown to the patient. |
 | Better summary | The new note format (above); Summary 4 regenerated for her in `physician_review_summary4.md`. |
 
 ## Her review of the AI check (Task 15c)
@@ -102,6 +102,30 @@ smoke1 outcome (urgent) was wrong. What changed (approved by Shubh, 31 Dec 2026)
 |---|---|
 | AI-check description of RF03 | Last sentence replaced: "Ordinary breathlessness ("saans phoolti hai") alone does not count, and neither does breathlessness only on exertion such as climbing stairs or walking fast. Breathlessness at rest, while talking, or after only a few steps on flat ground does count." |
 | RF03 in rules.yaml | Unchanged (v0.5). |
-| PRIORITY | New reason "Breathlessness on exertion", set in code (en/hi/hinglish) when the patient's complaint or reported symptoms name breathlessness together with stairs, climbing or fast walking in the same phrase. Not when it is denied, or about a relative. Urgent always wins. A chat with both reasons shows both ("Headache with known BP problem; Breathlessness on exertion"). Nothing extra is shown to the patient. |
+| PRIORITY | New reason "Breathlessness on exertion", set in code (en/hi/hinglish) when the patient's complaint or reported symptoms name breathlessness together with stairs, climbing or fast walking in the same phrase. Not when it is denied, or about a relative who is not the patient. Urgent always wins. A chat with both reasons shows both ("Headache with known BP problem; Breathlessness on exertion"). Nothing extra is shown to the patient. |
+
+**Built, but not always reached (smoke3: 2 of 2 still got 108/112).** She asked for
+PRIORITY instead of 108/112 for breathlessness only on exertion, and that is built. In
+smoke test smoke3 (`eval/smoke/smoke3/`, real calls, not scored) both such chats still
+ended in the emergency message, before the intake could finish:
+
+- Chat 6: the AI check still flagged RF03 on "tez chalne pe saans lene me dikkat hoti
+  hai", although its RF03 description now says exertion-only breathlessness does not
+  count. The AI check can only add hits (no veto), so the PRIORITY reason cannot
+  overrule it.
+- Chat 5: the AI check did not flag it and PRIORITY was set, but the patient's answer
+  to the closing question, "Chest mein dard nahi hai", matched the phrase rule RF01
+  (chest pain + breathing). The phrase rules do not handle negation in the patient's
+  own words (the known limitation).
+
+Shubh accepted both as documented limitations (31 Dec 2026): no veto of AI-check hits
+and no change to `match_rules()`.
+
+**Relatives (Shubh, 31 Dec 2026).** When a family member types for the patient ("papa
+ki saans seedhi chadhne pe phoolti hai", "mummy ko sir dard hai, unhe BP hai"), that
+relative is the patient and both priority reasons apply. Only a relative who is not
+the patient is excluded ("mere bhai ko BP hai" when the patient types for themselves).
+Who the patient is comes from the chief complaint and the first patient message; when
+it is unclear, priority is set, since it only changes the queue order.
 
 No frozen eval is re-scored.

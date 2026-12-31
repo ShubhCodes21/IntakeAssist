@@ -81,8 +81,7 @@ def test_breathlessness_on_exertion_is_priority(history):
         H("no breathlessness on stairs"),
         H("seedhi chadhne pe saans nahi phoolti"),
         H("सीढ़ी चढ़ने पर सांस नहीं फूलती"),
-        H("papa ki saans seedhi chadhne pe phoolti hai"),  # a relative's
-        H("my mother gets breathless on stairs"),
+        H("cough", ["my brother gets breathless on stairs"]),  # a relative who isn't the patient
         H("cough", None, denied_symptoms=["breathlessness on climbing stairs"]),
     ],
 )
@@ -141,3 +140,66 @@ def test_urgent_wins_over_exertion_priority(writes):
     text = "do kadam chalne pe hi saans ukhad jaati hai, baithe baithe bhi saans nahi aa rahi"
     out = red_flag_check(_state(history, text=text), CONFIG)
     assert out["status"] == Status.URGENT and "priority_reason" not in out
+
+
+# --- relatives (Shubh, 31 Dec 2026): a relative typed for IS the patient ---------------
+
+
+@pytest.mark.parametrize(
+    ("history", "first"),
+    [
+        # exertion, typed by a family member
+        (H("papa ki saans seedhi chadhne pe phoolti hai"), ""),
+        (H("my mother gets breathless on stairs"), ""),
+        (H("पापा की सांस सीढ़ी चढ़ने पर फूलती है"), ""),
+        (H("breathless on climbing", ["father gets short of breath on stairs"]),
+         "my father is breathless when he climbs stairs"),
+    ],
+)  # fmt: skip
+def test_exertion_typed_by_a_relative_is_priority(history, first):
+    assert priority_reason(history, first) == BREATHLESS_ON_EXERTION
+
+
+@pytest.mark.parametrize(
+    ("history", "first", "reason"),
+    [
+        (H("mummy ko sir dard hai", conditions=["unhe BP hai"]), "", HEADACHE_BP_PROBLEM),
+        (H("mummy ko sir dard hai", conditions=["mummy ko BP hai"]), "", HEADACHE_BP_PROBLEM),
+        (H("headache", conditions=["mother has high BP"]),
+         "my mother has a headache since 2 days", "Headache with known high BP"),
+        (H("माँ को सिर में दर्द है", conditions=["माँ को बीपी है"]), "", HEADACHE_BP_PROBLEM),
+        (H("my father has a headache", conditions=["dad has BP"]), "", HEADACHE_BP_PROBLEM),
+    ],
+)  # fmt: skip
+def test_bp_of_the_relative_who_is_the_patient_counts(history, first, reason):
+    assert priority_reason(history, first) == reason
+
+
+@pytest.mark.parametrize(
+    ("history", "first"),
+    [
+        (H("sir dard", conditions=["mere bhai ko BP hai"]), "mujhe sir dard hai"),
+        (H("headache", conditions=["my brother has high BP"]), "I have a headache"),
+        (H("सिर दर्द", conditions=["मेरे भाई को बीपी है"]), "मुझे सिर दर्द है"),
+        (H("mummy ko sir dard hai", conditions=["papa ko BP hai"]), ""),  # someone else
+        (H("khansi", ["bhai ki saans seedhi chadhne pe phoolti hai"]), "mujhe khansi hai"),
+        (H("cough", ["my sister gets breathless on stairs"]), "I have a cough"),
+        (H("खांसी", ["बहन की सांस सीढ़ी चढ़ने पर फूलती है"]), "मुझे खांसी है"),
+    ],
+)  # fmt: skip
+def test_a_relative_who_is_not_the_patient_is_excluded(history, first):
+    assert priority_reason(history, first) is None
+
+
+def test_relative_words_match_whole_words_only():
+    # "मांसपेशी" (muscle) must not read as "मां" (mother); "beta-blocker" style words aside.
+    history = H("सिर दर्द", conditions=["मांसपेशी की समस्या, बीपी"])
+    assert priority_reason(history) == HEADACHE_BP_PROBLEM
+
+
+def test_red_flag_check_uses_the_first_message_to_find_the_patient(writes, fake_llm):
+    fake_llm.suspect()
+    history = H("headache", conditions=["father has high BP"])
+    state = {"messages": [HumanMessage("my father has a headache since yesterday")],
+             "patient_history": history, "turn_count": 2, "patient_id": "SYN-019"}  # fmt: skip
+    assert red_flag_check(state, CONFIG)["priority_reason"] == "Headache with known high BP"

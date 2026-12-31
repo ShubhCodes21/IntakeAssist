@@ -613,7 +613,10 @@ def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
     if not full:
         out: dict[str, Any] = {"flags": hits, "probe_repeat": repeat}
         old_reason = state.get("priority_reason")
-        reason = combine_reasons(old_reason, priority_reasons(history))
+        first = next(
+            (m.content for m in state.get("messages", []) if isinstance(m, HumanMessage)), ""
+        )
+        reason = combine_reasons(old_reason, priority_reasons(history, str(first)))
         if reason and reason != old_reason:
             # Doctor-queue PRIORITY (Tasks 15b, 15d): set in code, written only when a
             # new reason appears (old ones are kept); nothing changes for the patient
