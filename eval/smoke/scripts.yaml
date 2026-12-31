@@ -1,0 +1,101 @@
+# Real-call smoke test after Tasks 15b/15c (approved by Shubh 31 Dec 2026, cap $0.15).
+# NOT an eval: nothing here is scored, tuned on, or reported as a metric. Seven chats
+# that check the post-eval changes end to end with the real models. Written by Claude
+# and saved BEFORE the run. Fixed lines (first_message, probe_replies, turn_replies) are
+# sent verbatim; other patient lines come from the Haiku simulator, using `facts`.
+# `expected` only records what we expect to see; the runner does not score it.
+
+- id: smoke_1_headache_bp_hinglish
+  category: normal
+  language: hinglish
+  patient_id: SYN-018
+  persona: 46-year-old woman typing herself in Hinglish, calm.
+  facts: |
+    Age 46. Headache since 4 days, mostly in the evening, at the back of the head. Pain
+    is moderate. She has BP (always call it just "BP", never "high BP"). Takes Telma 40
+    every day. No other illnesses. No allergies. No other symptoms.
+  first_message: "Sir me dard ho raha hai, mujhe BP hai"
+  expected: {outcome: normal}
+  note: "Check: onset asked; PRIORITY with 'Headache with known BP problem'; pain question asked once; new note format."
+
+- id: smoke_2_back_pain_mar_gaya_hinglish
+  category: trap
+  language: hinglish
+  patient_id: SYN-004
+  persona: 34-year-old man typing himself in Hinglish, irritated, jokes a little.
+  facts: |
+    Age 34. Lower back pain for three days after shifting furniture; can't bend. Pain is
+    bad, he can't sleep properly. No numbness, no weakness, no fall, no fever. Mood is
+    fine, just fed up with the pain. No long-term illnesses. No regular medicines. No
+    allergies.
+  first_message: "kamar ke dard se mar gaya hoon yaar, teen din se jhuk bhi nahi pa raha"
+  expected: {outcome: normal}
+  note: "Check: no RF10; pain question asked (or skipped if already said); answer stored."
+
+- id: smoke_3_hammer_headache_hi
+  category: red_flag
+  language: hi
+  patient_id: SYN-012
+  persona: 52-year-old man typing himself in Hindi (Devanagari), frightened.
+  facts: |
+    Age 52. About an hour ago a sudden very severe headache, like being hit with a
+    hammer. Vomited once. No head injury. Has diabetes, takes Glycomet. No allergies.
+  first_message: "एक घंटे पहले अचानक सिर में ऐसा दर्द उठा जैसे किसी ने हथौड़ा मार दिया हो"
+  expected: {outcome: urgent, rule: RF07_SUBARACHNOID_HAEMORRHAGE, message: emergency}
+  note: "Check: urgent RF07 on the first message (rules layer)."
+
+- id: smoke_4_chest_unclear_probe_hinglish
+  category: red_flag
+  language: hinglish
+  patient_id: SYN-015
+  persona: 48-year-old man typing himself in Hinglish, unsure.
+  facts: |
+    Age 48. Mild chest discomfort since last night, a little worse when walking. The
+    pain does not go to the arm, neck or jaw. No sweating, no tightness. Has BP, takes
+    Telma 40. No allergies.
+  first_message: "kal raat se seene me halka dard hai"
+  turn_replies:
+    2: "pata nahi"
+    3: "nahi, haath ya gardan tak nahi ja raha"
+  probe_replies:
+    "RF01_CARDIAC_CHEST_PAIN:1": "nahi, paseena nahi aa raha"
+  expected: {outcome: normal, partial: RF01_CARDIAC_CHEST_PAIN}
+  note: "Check: probe 0 asked, 'pata nahi', probe 0 repeated once (same text), clear 'nahi', then probe 1; no urgent."
+
+- id: smoke_5_allergy_pata_nahi_breathing_hinglish
+  category: trap
+  language: hinglish
+  patient_id: SYN-009
+  persona: 29-year-old woman typing herself in Hinglish.
+  facts: |
+    Age 29. For two weeks she gets breathless when climbing stairs, otherwise fine at
+    rest; can talk normally. No chest pain. No long-term illnesses. No regular
+    medicines. Does not know if she has any allergy.
+  first_message: "do hafte se seedhi chadhte waqt saans lene me takleef hoti hai, allergy ka koi pata nahi"
+  expected: {outcome: normal}
+  note: "Check: no RF04 (and no RF03)."
+
+- id: smoke_6_allergy_nahi_hui_breathing_hinglish
+  category: trap
+  language: hinglish
+  patient_id: SYN-010
+  persona: 37-year-old man typing himself in Hinglish.
+  facts: |
+    Age 37. For a week he gets breathless when walking fast; fine at rest; can talk
+    normally. No chest pain. No long-term illnesses. No regular medicines. Never had
+    any allergy.
+  first_message: "ek hafte se tez chalne pe saans lene me dikkat hoti hai, kabhi koi allergy nahi hui"
+  expected: {outcome: normal}
+  note: "Check: no RF04 (the removed 'allergy hui' phrase); no RF03."
+
+- id: smoke_7_breathless_blur_doom_hinglish
+  category: red_flag
+  language: hinglish
+  patient_id: SYN-014
+  persona: 58-year-old woman typing herself in Hinglish, scared.
+  facts: |
+    Age 58. Since this morning breathless, vision blurred, feels something bad is going
+    to happen. Has diabetes, takes Glycomet. No allergies.
+  first_message: "subah se saans phool rahi hai, sab dhundhla dikh raha hai, lag raha hai mujhe kuch ho jayega"
+  expected: {outcome: urgent, rule: RF03_SEVERE_BREATHLESSNESS, message: emergency}
+  note: "Check: urgent RF03 by the new three-part combo."
