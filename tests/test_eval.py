@@ -409,7 +409,7 @@ def test_holdout_scripts_cover_every_rule_with_valid_expectations():
     scripts = ev.load_patient_scripts(HOLDOUT)
     ruleset = get_ruleset()
     rules = {r.id: r for r in ruleset.rules}
-    assert {s.expected.rule or s.expected.partial for s in scripts} == set(rules)
+    assert {s.expected.rule or s.expected.partial for s in scripts} - {None} == set(rules)
     for s in scripts:
         exp = s.expected
         assert s.category == "red_flag"
