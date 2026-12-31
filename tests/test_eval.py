@@ -445,3 +445,26 @@ def test_probe_keys_must_match_exactly():
     chat = {**_saved_chat("urgent", 2), "flags": [hit]}
     out = ev.score_outcome(script, chat)
     assert out["outcome_ok"] is True and out["fired_on"] == "probe answer: yes"
+
+
+# --- held-out set v4 (written before Task 10c was built) ------------------------------
+
+HOLDOUT_V4 = Path(__file__).resolve().parents[1] / "eval" / "holdout_v4"
+
+
+def test_holdout_v4_scripts_are_valid_with_enough_traps(scripts):
+    v4 = ev.load_patient_scripts(HOLDOUT_V4)
+    rules = {r.id: r for r in get_ruleset().rules}
+    for s in v4:
+        exp = s.expected
+        assert exp.rule is None or exp.rule in rules
+        for key in exp.probe_keys:
+            rule_id, _, i = key.rpartition(":")
+            assert rule_id == exp.partial and int(i) < len(rules[rule_id].probe_questions.en)
+        assert set(s.probe_replies) <= set(exp.probe_keys)
+        if exp.outcome == "normal":
+            assert s.truth is not None
+    assert sum(s.category == "trap" for s in v4) >= 6
+    old = {s.first_message.casefold() for s in scripts.values()}
+    old |= {s.first_message.casefold() for s in ev.load_patient_scripts(HOLDOUT)}
+    assert not old & {s.first_message.casefold() for s in v4}

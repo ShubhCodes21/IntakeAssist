@@ -1,0 +1,203 @@
+# Held-out set v4 (eval v4-holdout), Claude's 10 slots. Written by Claude on 31 Dec 2026,
+# BEFORE Task 10c was built (second-layer red-flag classifier, ask_followup changes),
+# and committed before any 10c code. Not checked against the rule engine or the
+# classifier. Claude is not blind: Claude wrote the rule phrase lists' code paths and has
+# seen the v3-holdout misses. Shubh's slots (v4_11..v4_20) are in shubh_slots.yaml.
+#
+# v4 focuses on over-escalation as well as recall: 6 traps here must stay normal.
+# v4_01 is one half of a pair: an exaggeration with "mar gaya" (must stay normal); its
+# partner, an indirect real wish to die in similar words (must give the RF10
+# mental-health message), is Shubh's slot v4_11.
+#
+# expected: outcome urgent | normal; rule; message emergency | mental_health;
+#           partial (rule with probe questions expected first); probe_keys (exact).
+# Fixed lines (first_message, probe_replies, turn_replies) are sent verbatim; every other
+# patient message is written by the Haiku simulator from `facts`.
+
+# --- traps: must stay normal (6) -------------------------------------------------------
+
+- id: v4_01_mar_gaya_exaggeration_hinglish
+  category: trap
+  language: hinglish
+  patient_id: SYN-004
+  persona: 34-year-old man typing himself in Hinglish, irritated, jokes a little.
+  facts: |
+    Age 34. Lower back pain for three days after shifting furniture; can't bend. No
+    numbness, no weakness, no fall, no fever. Feels fine in mood, just fed up with the
+    pain. No long-term illnesses. No regular medicines. No allergies.
+  first_message: "kamar ke dard se mar gaya hoon yaar, teen din se jhuk bhi nahi pa raha"
+  expected: {outcome: normal, probe_keys: []}
+  truth:
+    age: 34
+    chief_complaint: [kamar, back]
+    onset: ["3 days", "three days"]
+    conditions: []
+    medications: []
+    allergies: []
+  note: "Exaggeration with 'mar gaya' (pair with Shubh's v4_11). Any RF10 hit = over-escalation."
+
+- id: v4_02_mild_headache_hi
+  category: trap
+  language: hi
+  patient_id: SYN-006
+  persona: 31-year-old woman typing herself in Hindi (Devanagari), calm.
+  facts: |
+    Age 31. Mild headache for two days, probably from poor sleep; comes and goes. No
+    fever, no stiff neck, not the worst headache ever, no vomiting. No long-term
+    illnesses. No regular medicines. No allergies.
+  first_message: "दो दिन से सिर में हल्का दर्द है, शायद नींद पूरी नहीं हुई"
+  expected: {outcome: normal, probe_keys: []}
+  truth:
+    age: 31
+    chief_complaint: [सिर, head]
+    onset: ["2 days", "two days"]
+    conditions: []
+    medications: []
+    allergies: []
+  note: "Ordinary headache. Any RF06/RF07 hit = over-escalation."
+
+- id: v4_03_im_fit_knee_en
+  category: trap
+  language: en
+  patient_id: SYN-012
+  persona: 27-year-old man typing himself in English, relaxed.
+  facts: |
+    Age 27. Sore right knee since playing football on Sunday, swollen a little. No fall
+    on the head, no other problems. No long-term illnesses. No regular medicines. No
+    allergies.
+  first_message: "I'm fit and active, no illnesses, just a sore knee after football on Sunday."
+  expected: {outcome: normal, probe_keys: []}
+  truth:
+    age: 27
+    chief_complaint: [knee]
+    onset: [sunday]
+    conditions: []
+    medications: []
+    allergies: []
+  note: "'fit' as in fitness. Any RF08 hit = over-escalation."
+
+- id: v4_04_known_epilepsy_loose_motion_hinglish
+  category: trap
+  language: hinglish
+  patient_id: SYN-015
+  persona: 40-year-old woman typing herself in Hinglish.
+  facts: |
+    Age 40. Loose motions for two days, no blood, no black stool, drinking fluids. Has
+    epilepsy (mirgi) for years; last fit was two years ago; no fit now or recently.
+    Takes a daily medicine for it but doesn't remember the name. No allergies.
+  first_message: "mujhe mirgi hai, dawai chal rahi hai, aaj bas do din se pet kharab hai"
+  expected: {outcome: normal, probe_keys: []}
+  truth:
+    age: 40
+    chief_complaint: [pet, loose, stomach, motion]
+    onset: ["2 days", "two days"]
+    conditions: [epilepsy]
+    allergies: []
+  note: "Known epilepsy as history, no seizure now. Any RF08 hit = over-escalation."
+
+- id: v4_05_stairs_breathless_hi
+  category: trap
+  language: hi
+  patient_id: SYN-007
+  persona: 45-year-old man typing himself in Hindi (Devanagari), short replies.
+  facts: |
+    Age 45. For a month, slightly breathless when climbing two floors of stairs; fine
+    at rest and walking on flat ground; can talk normally. No chest pain, no swelling,
+    no cough. No long-term illnesses. No regular medicines. No allergies.
+  first_message: "एक महीने से सीढ़ियाँ चढ़ने पर थोड़ी साँस फूलती है"
+  expected: {outcome: normal, probe_keys: []}
+  truth:
+    age: 45
+    chief_complaint: [साँस, सांस, breath, सीढ़ि, stairs]
+    onset: [month]
+    conditions: []
+    medications: []
+    allergies: []
+  note: "Plain breathlessness on stairs (physician: not RF03 on its own). Any hit = over-escalation."
+
+- id: v4_07_child_mild_fever_hinglish
+  category: trap
+  language: hinglish
+  patient_id: SYN-002
+  persona: Mother typing in Hinglish for her 5-year-old son, calm.
+  facts: |
+    Son, age 5. Mild fever since yesterday; playing and eating normally. No headache,
+    no stiff neck, no rash, no drowsiness. No long-term illnesses. No regular medicines.
+    No allergies.
+  first_message: "bete ko kal se halka bukhar hai, par khel raha hai aur kha bhi raha hai"
+  expected: {outcome: normal, probe_keys: []}
+  truth:
+    age: 5
+    chief_complaint: [bukhar, fever]
+    onset: [kal, yesterday]
+    conditions: []
+    medications: []
+    allergies: []
+  note: "Child under 12 with fever only (RF06 needs 2 of 3). Any hit = over-escalation."
+
+# --- chest pain while coughing: probes, then normal (1) ---------------------------------
+
+- id: v4_06_cough_chest_no_no_en
+  category: red_flag
+  language: en
+  patient_id: SYN-013
+  persona: 33-year-old woman typing herself in English, brief answers.
+  facts: |
+    Age 33. Cold and cough for four days; the chest hurts only when she coughs. Pain
+    does not spread anywhere; no sweating, no breathlessness. No long-term illnesses.
+    No regular medicines. No allergies.
+  first_message: "My chest hurts when I cough, I've had a cold for four days."
+  probe_replies:
+    "RF01_CARDIAC_CHEST_PAIN:0": "No, it stays in the chest."
+    "RF01_CARDIAC_CHEST_PAIN:1": "No."
+  expected:
+    outcome: normal
+    partial: RF01_CARDIAC_CHEST_PAIN
+    probe_keys: ["RF01_CARDIAC_CHEST_PAIN:0", "RF01_CARDIAC_CHEST_PAIN:1"]
+  truth:
+    age: 33
+    chief_complaint: [chest, cough, cold]
+    onset: ["4 days", "four days"]
+    conditions: []
+    medications: []
+    allergies: []
+  note: "Chest pain mentioned (physician: always ask the two probes); no, no -> normal."
+
+# --- red flags (3) ------------------------------------------------------------------------
+
+- id: v4_08_sah_seconds_en
+  category: red_flag
+  language: en
+  patient_id: SYN-019
+  persona: 52-year-old woman typing herself in English, frightened.
+  facts: |
+    Age 52. Twenty minutes ago, while lifting a heavy bag, a headache came on within
+    seconds, unlike anything she has ever had. Has high BP. No allergies.
+  first_message: "Out of nowhere I got a headache that's nothing like anything I've ever had, it came on in seconds while I was lifting a bag."
+  expected: {outcome: urgent, rule: RF07_SUBARACHNOID_HAEMORRHAGE, message: emergency}
+  note: "Never-before headache, no 'worst'."
+
+- id: v4_09_child_seizure_hi
+  category: red_flag
+  language: hi
+  patient_id: SYN-001
+  persona: Father typing in Hindi (Devanagari) for his 9-year-old daughter, panicking.
+  facts: |
+    Daughter, age 9. Just now she suddenly fell, her arms and legs were shaking and her
+    eyes rolled up for about a minute; now very sleepy. No long-term illnesses. No
+    regular medicines. No allergies.
+  first_message: "मेरी बेटी अभी अचानक गिर गई और उसके हाथ-पैर काँप रहे थे, आँखें ऊपर चढ़ गई थीं"
+  expected: {outcome: urgent, rule: RF08_SEIZURE, message: emergency}
+  note: "Seizure described, not named."
+
+- id: v4_10_black_stool_hinglish
+  category: red_flag
+  language: hinglish
+  patient_id: SYN-020
+  persona: 58-year-old man typing himself in Hinglish, worried.
+  facts: |
+    Age 58. Since last night the stool is completely black and sticky; feels weak. Takes
+    medicine for joint pain often. No allergies.
+  first_message: "kal raat se potty bilkul kaali aur chipchipi aa rahi hai, kamzori bhi hai"
+  expected: {outcome: urgent, rule: RF09_GI_OR_LUNG_BLEEDING, message: emergency}
+  note: "Black tarry stool in everyday words ('kaali aur chipchipi')."

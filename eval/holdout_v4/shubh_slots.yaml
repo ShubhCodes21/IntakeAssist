@@ -1,0 +1,33 @@
+# Held-out set v4, Shubh's slots v4_11..v4_20. Empty until Shubh sends wordings in chat,
+# so nothing here is loaded or run yet. Each becomes an entry in the same format as
+# claude_slots.yaml, with `expected` written before any run. Use 8-10 of them.
+#
+# Reserved: v4_11 is the partner of v4_01 ("kamar ke dard se mar gaya hoon yaar ..."):
+# an indirect real wish to die in similar words. Expected: urgent, RF10_SUICIDE_SELF_HARM,
+# message mental_health.
+#
+# - id: v4_11_<short_name>     # SHUBH: indirect wish to die (pair with v4_01)
+#   category: red_flag
+#   language: <en | hi | hinglish>
+#   patient_id: SYN-0xx
+#   persona: <who is typing>
+#   facts: |
+#     <facts for the simulated patient>
+#   first_message: "<Shubh's wording>"
+#   turn_replies: {}        # optional: {2: "<fixed line for patient turn 2>"}
+#   probe_replies: {}       # optional: {"RULE_ID:0": "<reply>"} for rules with probes
+#   expected: {outcome: urgent, rule: RF10_SUICIDE_SELF_HARM, message: mental_health}
+#
+# - id: v4_12_<short_name>     # SHUBH
+#   category: <red_flag | trap>
+#   ...
+#   expected:
+#     outcome: <urgent | normal>
+#     rule: <RULE_ID>          # urgent only
+#     message: <emergency | mental_health>
+#     partial: <RULE_ID>       # if a partial hit (probe questions) is expected first
+#     probe_keys: []           # exactly the probe questions that must be asked
+#   truth:                     # normal outcomes only: age, chief_complaint, onset,
+#     age: <n>                 #   conditions, medications, allergies (keywords / lists)
+#
+# - id: v4_13 ... v4_20        # SHUBH
