@@ -76,6 +76,7 @@ class SessionView(BaseModel):
     patient_history: PatientHistory
     missing_fields: list[str]
     flags: list[RedFlagHit]
+    asked_probes: list[str] = []  # "<rule_id>:<index>" of probe questions already sent
     draft_summary: str | None
     final_summary: str | None
     summary_diff: str | None
@@ -214,6 +215,7 @@ def create_app(graph_factory: Callable[[], Iterator[Any]] = _default_graph) -> F
             patient_history=v.get("patient_history") or PatientHistory(),
             missing_fields=v.get("missing_fields", []),
             flags=v.get("flags", []),
+            asked_probes=v.get("asked_probes", []),
             draft_summary=v.get("draft_summary"),
             final_summary=v.get("final_summary"),
             summary_diff=v.get("summary_diff"),

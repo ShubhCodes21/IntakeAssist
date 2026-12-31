@@ -160,8 +160,15 @@ uv run uvicorn intakeassist.api:app --port 8001
 uv run streamlit run src/intakeassist/ui/app.py     # http://127.0.0.1:8502
 ```
 
-- The UI has two pages: **Patient chat**, and **Doctor queue + review** (an editable
-  summary with an Approve button). Urgent cases are pinned at the top of the queue.
+- The UI has three pages: **Home** (what this is, and four synthetic scenarios that
+  pre-fill an opening message), **Patient chat** (language chip, question counter, a
+  red panel with 108 / 112 when the chat is urgent), and **Doctor queue** (cards with
+  an urgent / safety-question / routine badge; review shows the draft next to an
+  editable copy, and the diff after approval). Urgent cases are pinned first.
+- To work on the UI without any API cost, run `uv run python scripts/ui_mock_api.py`
+  instead of uvicorn: the real app and graph with a scripted fake LLM and an in-memory
+  queue. Its questions and summary note are canned demo text. Screenshots made this way
+  are in `docs/screenshots/`.
 - API endpoints:
   - `POST /sessions`
   - `POST /sessions/{id}/messages`

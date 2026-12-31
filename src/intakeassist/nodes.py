@@ -926,14 +926,13 @@ def doctor_review(state: IntakeState, config: RunnableConfig) -> dict:
     resumed = interrupt({"type": "doctor_review", "draft_summary": draft})
     final = resumed.get("final_summary", "") if isinstance(resumed, dict) else resumed
     final = str(final or "").strip() or draft
-    diff = "".join(
-        difflib.unified_diff(
-            draft.splitlines(keepends=True),
-            final.splitlines(keepends=True),
-            fromfile="draft",
-            tofile="final",
-        )
+    # One diff line per text line, even when the last line has no newline (Task 12:
+    # with keepends=True the last "-" and "+" lines ran together).
+    lines = difflib.unified_diff(
+        draft.splitlines(), final.splitlines(), fromfile="draft", tofile="final", lineterm=""
     )
+    diff = "\n".join(lines)
+    diff = diff + "\n" if diff else ""
     thread_id = _thread_id(config)
     store.save_doctor_review(thread_id, draft, final, diff)
     store.upsert_queue(thread_id, state.get("patient_id"), Status.COMPLETED.value)

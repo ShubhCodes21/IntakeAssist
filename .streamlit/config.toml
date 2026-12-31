@@ -6,3 +6,16 @@ headless = true
 
 [browser]
 gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"  # no "Deploy" button or developer menu items
+
+# Calm clinical theme (Task 12): one teal accent, white / off-white background.
+[theme]
+base = "light"
+primaryColor = "#0F766E"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F6F6"
+textColor = "#1F2933"
+font = "sans serif"
+baseFontSize = 16

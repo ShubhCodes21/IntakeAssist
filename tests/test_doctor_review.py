@@ -70,3 +70,14 @@ def test_empty_resume_means_approved_as_drafted(empty, app, writes):
     out = app.invoke(Command(resume=empty), CONFIG)
     assert out["final_summary"] == DRAFT
     assert out["summary_diff"] == ""
+
+
+def test_diff_keeps_lines_apart_when_the_last_line_has_no_newline(app, writes):
+    # Seen in the Task 12 UI: "-No red flags.+No red flags." on one diff line.
+    config = {"configurable": {"thread_id": "review-2"}}
+    app.invoke({"draft_summary": "Line 1.\nNo red flags.", "patient_id": "SYN-002"}, config)
+    out = app.invoke(Command(resume="Line 1.\nNo red flags.\nDoctor: check BP."), config)
+    lines = out["summary_diff"].splitlines()
+    assert "+Doctor: check BP." in lines
+    assert " No red flags." in lines  # unchanged line, kept on its own
+    assert not any(line.startswith("-") and "+" in line for line in lines)
