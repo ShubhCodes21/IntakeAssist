@@ -135,6 +135,11 @@ class IntakeState(TypedDict, total=False):
     missing_fields: list[str]
     flags: list[RedFlagHit]
     asked_probes: list[str]  # "<rule_id>:<index>" of probe questions already sent
+    # Task 15 (physician, answer b): an unclear answer to a probe question gets the same
+    # question once more. probe_repeat = the key to repeat now (set each turn by
+    # red_flag_check); reasked_probes = keys already repeated (never twice).
+    probe_repeat: str | None
+    reasked_probes: list[str]
     wrapup_asked: bool  # the one final question (optional fields + anything else) was sent
     last_topics: list[str]  # fields the last LLM-written question asked about (not twice in a row)
     turn_count: int

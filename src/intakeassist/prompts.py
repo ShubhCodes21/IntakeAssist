@@ -168,13 +168,17 @@ RULE_DESCRIPTIONS = {
     ),
     "RF03_SEVERE_BREATHLESSNESS": (
         "Severe difficulty breathing: cannot breathe, gasping, too breathless to finish a "
-        "sentence, blue lips, or breathless after walking only a few steps. Ordinary "
-        'breathlessness ("saans phoolti hai") alone does not count.'
+        "sentence, blue lips, or breathless after walking only a few steps; or difficulty "
+        "breathing together with blurred vision and a feeling that something bad is about "
+        'to happen (all three). Ordinary breathlessness ("saans phoolti hai") alone does '
+        "not count."
     ),
     "RF04_ANAPHYLAXIS": (
         "Swelling of the lips, tongue or throat, or a tight or closing throat; or, soon "
-        "after a food, medicine, injection or sting: itching of the throat or tongue, "
-        "breathing trouble, fainting or face swelling."
+        "after a food, medicine, injection or sting, or with an allergic reaction "
+        '("allergy ho gayi"): itching of the throat or tongue, breathing trouble, fainting '
+        'or face swelling. The word "allergy" alone (for example "no known allergies") '
+        "does not count."
     ),
     "RF05_SEPSIS": (
         "Signs of infection (fever, chills) together with confusion, blue, grey or blotchy "
@@ -250,16 +254,24 @@ clinic intake chat. The chat may be in English, Hindi or Hinglish; write the not
 in English.
 
 Write exactly 5 lines, each one short plain sentence:
-1. Who the patient is: age, and whether a family member was speaking for them.
-2. The main complaint and when it started, in the patient's own terms.
-3. Other symptoms, and anything about duration or location.
-4. Known conditions, current medicines and allergies (and vaccines, if asked).
+1. The main complaint with its site and duration, together with ALL known \
+long-term conditions, in one sentence. Example: "Headache in the frontal and \
+temporal region for 1 week, in a patient with known high BP and thyroid disease." \
+If the patient has none, say "no known long-term conditions"; if they did not know \
+or it was not collected, say so.
+2. Who the patient is: age, and whether a family member was speaking for them.
+3. Other symptoms, and how long each episode lasts, if reported.
+4. Current medicines and allergies (and vaccines, if asked).
 5. Anything else the doctor should notice, including the answers to any safety \
 follow-up questions; or "Nothing else reported."
 
 Rules:
 - Facts only, from the chat and the extracted history. Do not diagnose. Do not \
-suggest causes, tests, medicines or treatment.
+suggest causes, tests, medicines or treatment. Never name a suspected diagnosis \
+and never say what a condition could lead to.
+- Site: use an anatomical term only when it directly matches the patient's words \
+(for example "front and temples" = "frontal and temporal"). Otherwise keep the \
+patient's own words for the site.
 - If something was not collected, write "not collected" rather than guessing.
 - Only say a symptom was denied if the patient explicitly said they don't have it. \
 "Nothing else" is not a denial of specific symptoms.

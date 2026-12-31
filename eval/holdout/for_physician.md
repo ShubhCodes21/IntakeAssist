@@ -35,12 +35,14 @@ alone. Is that acceptable, or should some rules ask a question first?
 
 ### The 12 one-line descriptions the second check reads
 
+(RF03 and RF04 updated on 31 Dec 2026 after your answers (d) and (e).)
+
 | rule | description |
 |---|---|
 | RF01_CARDIAC_CHEST_PAIN (Chest pain that could be a heart attack) | Chest pain, heaviness, tightness or pressure, in any wording (for example "seena dard kar raha hai"). |
 | RF02_STROKE_FAST (Possible stroke (Face, Arms, Speech)) | Sudden drooping of one side of the face, weakness or numbness of one arm or one side of the body, or slurred, confused or lost speech. |
-| RF03_SEVERE_BREATHLESSNESS (Severe difficulty breathing) | Severe difficulty breathing: cannot breathe, gasping, too breathless to finish a sentence, blue lips, or breathless after walking only a few steps. Ordinary breathlessness ("saans phoolti hai") alone does not count. |
-| RF04_ANAPHYLAXIS (Severe allergic reaction (anaphylaxis)) | Swelling of the lips, tongue or throat, or a tight or closing throat; or, soon after a food, medicine, injection or sting: itching of the throat or tongue, breathing trouble, fainting or face swelling. |
+| RF03_SEVERE_BREATHLESSNESS (Severe difficulty breathing) | Severe difficulty breathing: cannot breathe, gasping, too breathless to finish a sentence, blue lips, or breathless after walking only a few steps; or difficulty breathing together with blurred vision and a feeling that something bad is about to happen (all three). Ordinary breathlessness ("saans phoolti hai") alone does not count. |
+| RF04_ANAPHYLAXIS (Severe allergic reaction (anaphylaxis)) | Swelling of the lips, tongue or throat, or a tight or closing throat; or, soon after a food, medicine, injection or sting, or with an allergic reaction ("allergy ho gayi"): itching of the throat or tongue, breathing trouble, fainting or face swelling. The word "allergy" alone (for example "no known allergies") does not count. |
 | RF05_SEPSIS (Possible sepsis) | Signs of infection (fever, chills) together with confusion, blue, grey or blotchy skin, severe breathlessness, or no urine all day; or fever for more than a week, already seen by a doctor, not improving on medicines. |
 | RF06_MENINGITIS (Possible meningitis) | Fever, headache and a stiff neck: any two of them, or all three. |
 | RF07_SUBARACHNOID_HAEMORRHAGE (Possible subarachnoid haemorrhage (SAH)) | A headache the patient describes as the worst of their life, or unlike any headache they have ever had. A sudden or severe headache alone does not count. |
@@ -67,7 +69,9 @@ confirm, change or strike each line.
 The two Hindi spellings साँस and सांस already count as the same word in the app, so no
 spelling variants are needed.
 
-## 2. Open question (eval v3-holdout, not scored)
+## 2. Open question (eval v3-holdout, not scored) — answered
+
+**Answered 31 Dec 2026:** treat it as an emergency. Rules v0.4 add an RF03 combo (breathing difficulty + blurred vision + a feeling that something bad will happen, all three required). See `eval/results/physician_review.md`.
 
 This chat was written by Shubh on 31 Dec 2026 as held-out script 4 (ho_shubh_4, first version), then taken out
 of the scored set: whether it should end the chat as urgent is a clinical call we can't make

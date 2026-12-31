@@ -128,3 +128,25 @@ def test_node_sends_closing_message_in_patient_language(fake_llm, queue_writes, 
 def test_summary_prompt_limits_denials_to_explicit_ones():
     assert "Only say a symptom was denied if the patient explicitly said" in SUMMARY_SYSTEM
     assert '"Nothing else" is not a denial of specific symptoms.' in SUMMARY_SYSTEM
+
+
+# --- Task 15 (physician's 2/5 on the headache summary) ----------------------------------
+
+
+def test_note_opens_with_complaint_site_duration_and_all_conditions():
+    first = SUMMARY_SYSTEM.split("1. ", 1)[1].split("\n2. ", 1)[0]
+    assert "main complaint with its site and duration, together with ALL known" in first
+    assert ('"Headache in the frontal and temporal region for 1 week, in a patient with '
+            'known high BP and thyroid disease."') in first  # fmt: skip
+    assert '"no known long-term conditions"' in first
+    assert "if they did not know or it was not collected, say so" in first
+
+
+def test_site_terms_only_when_they_match_and_no_suspected_diagnosis():
+    assert "use an anatomical term only when it directly matches the patient's words" in (
+        SUMMARY_SYSTEM
+    )
+    assert '"front and temples" = "frontal and temporal"' in SUMMARY_SYSTEM
+    assert "Never name a suspected diagnosis" in SUMMARY_SYSTEM
+    assert "never say what a condition could lead to" in SUMMARY_SYSTEM
+    assert "Write exactly 5 lines" in SUMMARY_SYSTEM  # the node still expects 5 lines

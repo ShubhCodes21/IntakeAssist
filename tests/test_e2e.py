@@ -270,7 +270,6 @@ def chest_then(app, config, first, *replies, lang="en"):
     ("first", "reply", "lang"),
     [
         ("seene me dard hai", "haan", "hinglish"),
-        ("I have chest pain", "pata nahi", "en"),
         ("I have chest pain", "Yes", "en"),
         ("सीने में दर्द है", "हाँ", "hi"),
     ],
@@ -356,7 +355,7 @@ def test_family_reported_stroke_exits_on_first_message(app, writes):
     assert fake.kinds() == ["extract"]  # no question, no classifier, no summary
     tid = config["configurable"]["thread_id"]
     (audit, queue) = writes
-    assert audit[0] == "audit" and audit[1] == tid and audit[3] == "0.3.1"
+    assert audit[0] == "audit" and audit[1] == tid and audit[3] == "0.4"
     assert [h.rule_id for h in audit[2]] == ["RF02_STROKE_FAST"]
     assert queue == ("queue", tid, "SYN-017", "urgent", True)
     assert "__interrupt__" not in r and "draft_summary" not in r
@@ -426,3 +425,32 @@ def test_every_haiku_call_disables_thinking_and_summary_uses_low_effort(app, wri
     assert all(c["thinking"] == {"type": "disabled"} for c in haiku)
     assert sonnet[0]["output_config"] == {"effort": "low"} and "thinking" not in sonnet[0]
     assert sonnet[0]["max_tokens"] == 2000
+
+
+# --- Task 15 (physician, answer b): unclear answers ------------------------------------
+
+
+def test_unclear_answer_gets_the_same_probe_once_then_exits(app, writes):
+    fake = use(ScriptedLLM([{"chief_complaint": "chest pain"}, {}, {}], []))
+    config = cfg()
+    probes = get_ruleset().rules[0].probe_questions
+    r = chest_then(app, config, "I have chest pain", "pata nahi")
+    assert last_ai(r) == probes.en[0]  # the same approved question, verbatim
+    assert r.get("status") != Status.URGENT and writes == []
+    assert r["asked_probes"] == [f"{RF01}:0"] and r["reasked_probes"] == [f"{RF01}:0"]
+    r = say(app, config, "I really don't know")
+    assert r["status"] == Status.URGENT
+    assert last_ai(r) == get_ruleset().messages["emergency"].en.strip()
+    assert fake.kinds() == ["extract", "extract", "extract"]  # no LLM-written question
+
+
+def test_unclear_then_clear_answer_continues_normally(app, writes):
+    use(ScriptedLLM([{"chief_complaint": "chest pain"}, {}, {}, {}], []))
+    config = cfg()
+    probes = get_ruleset().rules[0].probe_questions
+    chest_then(app, config, "I have chest pain", "pata nahi")
+    r = say(app, config, "No")  # answer to the repeated first question
+    assert last_ai(r) == probes.en[1] and r.get("status") != Status.URGENT
+    r = say(app, config, "pata nahi")  # unclear on the second question: repeated too
+    assert last_ai(r) == probes.en[1]
+    assert r["reasked_probes"] == [f"{RF01}:0", f"{RF01}:1"]

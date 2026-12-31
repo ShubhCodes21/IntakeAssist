@@ -347,14 +347,29 @@ def last_probe_asked(state: IntakeState) -> tuple[Rule, int] | None:
     return (rule, i) if previous_ai.text.strip() in questions else None
 
 
+def probe_to_repeat(state: IntakeState) -> str | None:
+    """The probe key to ask once more: the patient's reply to it was unclear and it has
+    not been repeated yet (physician, answer b). Never the same key twice."""
+    probe = last_probe_asked(state)
+    if probe is None:
+        return None
+    rule, i = probe
+    key = f"{rule.id}:{i}"
+    reply = state["messages"][-1].text.strip()
+    if classify_reply(reply, _language(state)) != "unclear":
+        return None
+    return None if key in (state.get("reasked_probes") or []) else key
+
+
 def probe_answer_hit(state: IntakeState) -> RedFlagHit | None:
-    """A FULL hit when the patient answers a probe question "yes" or "unclear"."""
+    """A FULL hit when the patient answers a probe question "yes", or "unclear" after
+    the question was already asked once more (a first unclear answer is repeated)."""
     probe = last_probe_asked(state)
     if probe is None:
         return None
     rule, _ = probe
     reply = state["messages"][-1].text.strip()
-    if classify_reply(reply, _language(state)) == "no":
+    if classify_reply(reply, _language(state)) == "no" or probe_to_repeat(state):
         return None
     return RedFlagHit(
         rule_id=rule.id,
@@ -581,13 +596,14 @@ def red_flag_check(state: IntakeState, config: RunnableConfig) -> dict:
     hits = [h.model_copy(update={"turn": first.get((h.rule_id, h.partial), h.turn)})
             for h in hits]  # fmt: skip
     full = [h for h in hits if not h.partial]
+    repeat = probe_to_repeat(state)
     if not full:
-        return {"flags": hits}
+        return {"flags": hits, "probe_repeat": repeat}
 
     thread_id = _thread_id(config)
     store.record_red_flags(thread_id, full, ruleset.version)
     store.upsert_queue(thread_id, state.get("patient_id"), Status.URGENT.value, pinned=True)
-    return {"flags": hits, "status": Status.URGENT}
+    return {"flags": hits, "status": Status.URGENT, "probe_repeat": None}
 
 
 @traced_node
@@ -614,10 +630,20 @@ MAX_TOOL_ROUNDS = 3
 
 
 def next_probe(state: IntakeState) -> tuple[str, str] | None:
-    """(key, question) of the next unasked probe question of a partial hit, if any."""
+    """(key, question) of the next probe question to send: first a probe to repeat once
+    after an unclear answer (`probe_repeat`), then the next unasked probe question of a
+    partial hit, if any."""
     asked = set(state.get("asked_probes", []))
     rules = {r.id: r for r in get_ruleset().rules}
     lang = _language(state)
+    repeat = state.get("probe_repeat")
+    if repeat and repeat not in (state.get("reasked_probes") or []):
+        rule_id, _, index = repeat.rpartition(":")
+        rule = rules.get(rule_id)
+        if rule is not None and rule.probe_questions is not None and index.isdigit():
+            questions = getattr(rule.probe_questions, lang, rule.probe_questions.en)
+            if int(index) < len(questions):
+                return repeat, questions[int(index)]
     for hit in state.get("flags", []):
         rule = rules.get(hit.rule_id)
         if not hit.partial or rule is None or rule.probe_questions is None:
@@ -676,6 +702,13 @@ def ask_followup(state: IntakeState) -> dict:
     probe = next_probe(state)
     if probe is not None:
         key, question = probe
+        if key == state.get("probe_repeat"):  # the same question once more, verbatim
+            return {
+                "messages": [_new_ai_message(question)],
+                "reasked_probes": [*(state.get("reasked_probes") or []), key],
+                "probe_repeat": None,
+                "last_topics": [],
+            }
         return {
             "messages": [_new_ai_message(question)],
             "asked_probes": [*state.get("asked_probes", []), key],

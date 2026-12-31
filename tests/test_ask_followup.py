@@ -282,3 +282,32 @@ def test_10c_acknowledgement_once_not_for_mild_never_an_apology():
     assert "At most once per conversation" in p
     assert "Not for mild, everyday complaints." in p
     assert 'Never apologise ("sorry for your trouble", "माफ़ी चाहते हैं").' in p
+
+
+# --- Task 15: the repeated probe question ----------------------------------------------
+
+
+def test_repeat_is_sent_verbatim_once_and_recorded(fake_llm):
+    rf01 = "RF01_CARDIAC_CHEST_PAIN"
+    state = {"patient_history": PatientHistory(**DONE), "flags": [_partial(rf01)],
+             "asked_probes": [f"{rf01}:0", f"{rf01}:1"], "probe_repeat": f"{rf01}:1",
+             "language": "hinglish"}  # fmt: skip
+    assert nodes.next_probe(state) == (f"{rf01}:1", _probes(rf01, "hinglish")[1])
+    out = ask_followup(state)
+    assert out["messages"][0].content == _probes(rf01, "hinglish")[1]
+    assert out["reasked_probes"] == [f"{rf01}:1"] and out["probe_repeat"] is None
+    assert "asked_probes" not in out and fake_llm.calls == []
+    # once repeated, never again
+    done = {**state, "reasked_probes": [f"{rf01}:1"]}
+    assert nodes.next_probe(done) is None
+
+
+def test_route_sends_a_repeat_to_ask_followup_without_graph_changes():
+    from intakeassist.graph import route_after_red_flags
+
+    rf01 = "RF01_CARDIAC_CHEST_PAIN"
+    state = {"patient_history": PatientHistory(**DONE), "flags": [_partial(rf01)],
+             "asked_probes": [f"{rf01}:0", f"{rf01}:1"], "probe_repeat": f"{rf01}:0",
+             "wrapup_asked": True, "turn_count": 8}  # fmt: skip
+    assert route_after_red_flags(state) == "ask_followup"
+    assert route_after_red_flags({**state, "probe_repeat": None}) == "summarize"

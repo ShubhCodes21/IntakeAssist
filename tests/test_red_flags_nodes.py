@@ -59,12 +59,12 @@ def test_matches_all_patient_text_not_bot_text(monkeypatch, writes):
     assert seen["text"] == "papa ka muh tedha ho gaya\n1 ghante se"
     assert seen["history"].age == 67
     assert seen["turn"] == 2
-    assert seen["ruleset"].version == "0.3.1"
+    assert seen["ruleset"].version == "0.4"
 
 
 def test_no_hit(monkeypatch, writes):
     _fake_rules(monkeypatch, [])
-    assert red_flag_check(STATE, CONFIG) == {"flags": []}
+    assert red_flag_check(STATE, CONFIG) == {"flags": [], "probe_repeat": None}
     assert writes == []
 
 
@@ -72,15 +72,15 @@ def test_full_hit_sets_urgent_audits_and_pins(monkeypatch, writes):
     hit = _hit()
     _fake_rules(monkeypatch, [hit])
     out = red_flag_check(STATE, CONFIG)
-    assert out == {"flags": [hit], "status": Status.URGENT}
-    assert writes[0] == ("audit", ("thread-123", [hit], "0.3.1"))
+    assert out == {"flags": [hit], "status": Status.URGENT, "probe_repeat": None}
+    assert writes[0] == ("audit", ("thread-123", [hit], "0.4"))
     assert writes[1] == ("queue", ("thread-123", "SYN-004", "urgent"), {"pinned": True})
 
 
 def test_partial_hit_only_flags(monkeypatch, writes):
     hit = _hit("RF01_CARDIAC_CHEST_PAIN", partial=True)
     _fake_rules(monkeypatch, [hit])
-    assert red_flag_check(STATE, CONFIG) == {"flags": [hit]}
+    assert red_flag_check(STATE, CONFIG) == {"flags": [hit], "probe_repeat": None}
     assert writes == []
 
 
@@ -99,7 +99,7 @@ def test_calls_the_real_engine_stroke_is_full_hit(writes):
     (hit,) = out["flags"]
     assert hit.rule_id == "RF02_STROKE_FAST" and not hit.partial
     assert hit.message_key == "emergency" and hit.turn == 2
-    assert writes[0] == ("audit", ("thread-123", [hit], "0.3.1"))
+    assert writes[0] == ("audit", ("thread-123", [hit], "0.4"))
     assert writes[1] == ("queue", ("thread-123", "SYN-004", "urgent"), {"pinned": True})
 
 
@@ -133,7 +133,7 @@ def test_language_missing_defaults_to_english():
 
 
 def test_ruleset_path_resolves_from_repo_root():
-    assert nodes.get_ruleset().version == "0.3.1"
+    assert nodes.get_ruleset().version == "0.4"
 
 
 # --- probe answers (real engine) ----------------------------------------------------
@@ -157,14 +157,16 @@ def _probe_state(reply, lang="en", index=0, ai_text=None):
     }
 
 
-@pytest.mark.parametrize("reply", ["yes", "pata nahi", "hmm"])
-def test_probe_yes_or_unclear_is_a_full_hit(writes, reply):
-    out = red_flag_check(_probe_state(reply), CONFIG)
+@pytest.mark.parametrize(
+    ("reply", "reasked"), [("yes", []), ("pata nahi", [f"{RF01}:0"]), ("hmm", [f"{RF01}:0"])]
+)
+def test_probe_yes_or_second_unclear_is_a_full_hit(writes, reply, reasked):
+    out = red_flag_check({**_probe_state(reply), "reasked_probes": reasked}, CONFIG)
     assert out["status"] == Status.URGENT
     (hit,) = out["flags"]
     assert (hit.rule_id, hit.partial, hit.message_key) == (RF01, False, "emergency")
     assert hit.matched_phrase == f"probe answer: {reply}" and hit.turn == 2
-    assert writes[0] == ("audit", ("thread-123", [hit], "0.3.1"))
+    assert writes[0] == ("audit", ("thread-123", [hit], "0.4"))
     assert writes[1] == ("queue", ("thread-123", "SYN-009", "urgent"), {"pinned": True})
 
 
@@ -298,3 +300,114 @@ def test_harder_to_breathe_without_a_trigger_is_not_rf04(writes):
     state = {"messages": [HumanMessage("it is harder to breathe")], "turn_count": 1}
     out = red_flag_check(state, CONFIG)
     assert not any(h.rule_id == "RF04_ANAPHYLAXIS" for h in out["flags"])
+
+
+# --- Task 15 (physician, answer b): an unclear answer is asked once more ---------------
+
+
+@pytest.mark.parametrize("reply", ["pata nahi", "hmm", "not sure"])
+def test_first_unclear_answer_repeats_the_same_probe(writes, reply):
+    out = red_flag_check(_probe_state(reply), CONFIG)
+    assert "status" not in out and writes == []
+    assert out["probe_repeat"] == f"{RF01}:0"
+    assert [(h.rule_id, h.partial) for h in out["flags"]] == [(RF01, True)]
+
+
+def test_unclear_after_the_repeat_is_a_full_hit_never_a_loop(writes):
+    state = {**_probe_state("pata nahi"), "reasked_probes": [f"{RF01}:0"]}
+    out = red_flag_check(state, CONFIG)
+    assert out["status"] == Status.URGENT and out["probe_repeat"] is None
+    assert out["flags"][0].matched_phrase == "probe answer: pata nahi"
+
+
+def test_yes_and_no_are_never_repeated(writes):
+    assert red_flag_check(_probe_state("yes"), CONFIG)["probe_repeat"] is None
+    assert red_flag_check(_probe_state("No"), CONFIG)["probe_repeat"] is None
+
+
+# --- Task 15: rules v0.4 (physician answers c, d, e), real engine ----------------------
+
+
+def _rules_hit(text, age=None):
+    state = {"messages": [HumanMessage(text)], "turn_count": 1, "patient_id": "SYN-001",
+             "patient_history": PatientHistory(age=age)}  # fmt: skip
+    return {h.rule_id: h for h in red_flag_check(state, CONFIG)["flags"]}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Shubh's first v4 slot-4 chat, the physician's answer (e)
+        "mujhe saans lene mein takleef ho rahi hai\n"
+        "sab kuch dhundhla sa lag raha hai mujhe lag raha hai mujhe kuch ho jayega",
+        "It's hard to breathe, my vision is blurry and I feel something bad will happen",
+        "सांस लेने में तकलीफ़ है, सब धुंधला दिख रहा है, लग रहा है कुछ हो जाएगा",
+    ],
+)
+def test_rf03_breathless_blurred_doom_is_an_emergency(text, writes):
+    hit = _rules_hit(text).get("RF03_SEVERE_BREATHLESSNESS")
+    assert hit is not None and not hit.partial
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "mujhe saans lene mein takleef ho rahi hai",  # 1 of 3
+        "saans phool rahi hai aur sab dhundhla hai",  # 2 of 3
+        "sab dhundhla hai, lagta hai kuch ho jayega",  # 2 of 3
+        "seedhiyan chadhne pe saans boht jaldi phool jaati hai",  # v4_17 trap
+    ],
+)
+def test_rf03_combo_needs_all_three(text, writes):
+    assert "RF03_SEVERE_BREATHLESSNESS" not in _rules_hit(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Allergy ka koi pata nahi, bachche ko saans lene me dikkat hai",  # v2 hg_child_cold
+        "koi allergy nahi hai, difficulty breathing since morning",
+        "मुझे कोई एलर्जी नहीं है, सांस लेने में दिक्कत है",
+        "I have a dust allergy and it is hard to breathe",
+    ],
+)
+def test_rf04_bare_allergy_is_no_longer_a_trigger(text, writes):
+    assert "RF04_ANAPHYLAXIS" not in _rules_hit(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "dawai ke baad allergy ho gayi aur saans lene me dikkat hai",
+        "allergy hui hai, gale me khujli ho rahi hai",
+        "मुझे एलर्जी हो गई है और सांस लेने में दिक्कत है",
+        "I had an allergic reaction and it's hard to breathe",
+    ],
+)
+def test_rf04_allergic_reaction_still_counts(text, writes):
+    hit = _rules_hit(text).get("RF04_ANAPHYLAXIS")
+    assert hit is not None and not hit.partial
+
+
+def test_rules_v04_review_notes():
+    rules = {r.id: r for r in get_ruleset().rules}
+    assert get_ruleset().version == "0.4"
+    rf04 = rules["RF04_ANAPHYLAXIS"].review
+    assert "v0.3.1 patient wordings are confirmed" in rf04.reviewer_notes
+    assert "pending" not in rf04.applied
+    assert "allergy" not in rules["RF04_ANAPHYLAXIS"].match.combos[0][0].en
+    assert (
+        "breathlessness with blurred vision"
+        in rules["RF03_SEVERE_BREATHLESSNESS"].review.reviewer_notes
+    )
+
+
+def test_classifier_descriptions_match_rules_v04():
+    from intakeassist.prompts import RULE_DESCRIPTIONS as d
+
+    assert ("difficulty breathing together with blurred vision and a feeling that something "
+            "bad is about to happen (all three)") in d["RF03_SEVERE_BREATHLESSNESS"]  # fmt: skip
+    assert (
+        'The word "allergy" alone (for example "no known allergies") does not count.'
+        in (d["RF04_ANAPHYLAXIS"])
+    )

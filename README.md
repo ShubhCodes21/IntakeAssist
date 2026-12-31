@@ -9,13 +9,13 @@ summary to a doctor, who edits and approves it.
 **Synthetic data only. Not for diagnosis.** The bot never diagnoses, suggests
 medicines or gives doses. The red-flag rules in `rules/rules.yaml` come from public
 emergency guidance (NHS pages, cited per rule), and the rules were reviewed by a
-practising physician (December 2026). The patient-style wordings added to one rule
-in v0.3.1, and the one-line rule descriptions used by the second check, are still
-waiting for her review (`eval/holdout/for_physician.md`).
+practising physician (December 2026); she has since confirmed the patient-style
+wordings added in v0.3.1 (rules v0.4). The one-line rule descriptions used by the
+second check are still waiting for her review (`eval/holdout/for_physician.md`).
 
 ## Status
 
-All planned parts are built and tested (582 tests, LLM calls mocked). Eval runs, in
+All planned parts are built and tested (651 tests, LLM calls mocked). Eval runs, in
 order: v1 and v2 on 30 synthetic patient scripts and 15 adversarial prompts; two
 held-out red-flag sets written before their runs (v3-holdout, then v4-holdout after the
 second check was added); and a regression run of the v2 set (v4-regression). The eval
@@ -24,7 +24,7 @@ not a medical device.
 
 | Part | Where |
 |---|---|
-| Red-flag rules (12 rules, en/hi/hinglish, fixed messages, probe questions) | `rules/rules.yaml` v0.3.1 |
+| Red-flag rules (12 rules, en/hi/hinglish, fixed messages, probe questions) | `rules/rules.yaml` v0.4 |
 | Rule engine (`match_rules`, hand-written) | `src/intakeassist/rule_engine.py` |
 | LangGraph graph (edges and routing hand-written) | `src/intakeassist/graph.py` |
 | Nodes | `src/intakeassist/nodes.py` |
@@ -111,7 +111,9 @@ flowchart TD
      its own it is a *partial* hit.
    - A partial hit makes the bot ask the physician's fixed probe questions,
      word for word, before anything else.
-   - A "yes" or unclear answer ("pata nahi") to a probe question is a full hit.
+   - A "yes" answer to a probe question is a full hit. An unclear answer ("pata
+     nahi") gets the same approved question once more, word for word; a second
+     unclear answer is a full hit (physician's answer, v0.4; it never loops).
    - A "no" answer is left out of the text for that rule only. So "No, it is not
      going to my arm" does not complete the chest-pain combo, while "nahi par saans
      nahi aa rahi" still fires the breathlessness rule.
@@ -264,6 +266,29 @@ adversarial prompts.
 Reports, transcripts, labels and comparisons: `eval/results/v3-holdout/`,
 `eval/results/v4-regression/`, `eval/results/v4-holdout/`.
 
+### Physician review after the eval (post-eval, not measured)
+
+A practising physician rated 5 summaries: 3, 3, 4, 2 and 4 out of 5
+(`eval/results/physician_review.md`). The 2/5 was a headache summary: the patient has
+high BP, so the note should not read as just a headache; a 5/5 would say "headache in
+the frontal and temporal region for 1 week" and that the patient also has high BP.
+
+Her answers to the questions in the review pack, and what changed:
+
+| question | her answer | change |
+|---|---|---|
+| (a) Required / optional field split | OK | none |
+| (b) Unclear answer to a safety question | ask once more | the same approved question is repeated once; a second unclear answer is a full hit |
+| (c) RF04 v0.3.1 patient wordings | confirmed | marked physician-confirmed (rules v0.4) |
+| (d) "allergy" alone as a trigger | only "allergic reaction" / "allergy ho gayi" should count | bare "allergy" / "एलर्जी" removed as an RF04 trigger; close forms kept |
+| (e) Breathlessness + blurred vision + "mujhe kuch ho jayega" | treat as an emergency | new RF03 combo, all three signs required |
+| Summary note (the 2/5) | | the note's first line now states complaint, site, duration and all known conditions; anatomical site terms only when they match the patient's words; never a suspected diagnosis |
+
+**These changes came after all eval runs and are not measured by any of them** (the
+eval is frozen); they are checked by mocked tests only. The second check's RF03 and
+RF04 descriptions were updated to match, but those descriptions are still not
+reviewed by her.
+
 ### History: v1 vs v2 (counts)
 
 | metric | v1 | v2 |
@@ -372,19 +397,22 @@ Effects in v2:
 - **Phrase matching.** The rules match fixed phrases (one extra word allowed inside a
   phrase). Wordings found in v3 are proposed to the physician as additions but are not
   in rules.yaml yet.
+- **Post-eval changes not measured.** The v0.4 rule changes, the repeat-once for
+  unclear safety answers and the new summary-note format (from the physician's review)
+  were made after all eval runs and are checked by mocked tests only.
 - **Extraction.** A medicine taken only now and then ("Ek baar Pan 40 leta hoon")
   may not be recorded, and "no illness" was once recorded as "not known".
 - **Language.** The bot sometimes answers a Hinglish chat in English.
-- **Pending confirmation.** The rules.yaml v0.3.1 wordings are pending the
-  physician's confirmation. The review packs for her are
-  `eval/results/v2/for_doctor.md` and `eval/holdout/for_physician.md`.
+- **Pending review.** The second check's 12 rule descriptions and the proposed phrase
+  additions (`eval/holdout/for_physician.md` section 1) are not yet reviewed by the
+  physician. Her review of the v2 pack is in `eval/results/physician_review.md`.
 - **Not a medical device.** The rules were reviewed by a practising physician. This
   is a demo; it must not be used to triage real patients.
 
 ## Layout
 
 ```
-rules/rules.yaml          red-flag rules, fixed messages, probe questions (v0.3.1)
+rules/rules.yaml          red-flag rules, fixed messages, probe questions (v0.4)
 data/medicines.yaml       demo brand -> generic table (not prescribing information)
 db/init/001_schema.sql    patients, past visits, red_flag_audit, intake_queue, doctor_reviews
 src/intakeassist/
