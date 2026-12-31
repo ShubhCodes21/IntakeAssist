@@ -2,20 +2,25 @@
 
 A clinic intake agent for a general OPD. It takes a patient's history before the
 consultation in English, Hindi or Hinglish. It stops at once with a fixed emergency
-message when deterministic red-flag rules fire. Otherwise it hands a structured
+message when deterministic red-flag rules fire, or when a second, add-only AI check
+recognises a warning sign the phrase rules missed. Otherwise it hands a structured
 summary to a doctor, who edits and approves it.
 
 **Synthetic data only. Not for diagnosis.** The bot never diagnoses, suggests
 medicines or gives doses. The red-flag rules in `rules/rules.yaml` come from public
 emergency guidance (NHS pages, cited per rule), and the rules were reviewed by a
 practising physician (December 2026). The patient-style wordings added to one rule
-in v0.3.1 are still waiting for her confirmation.
+in v0.3.1, and the one-line rule descriptions used by the second check, are still
+waiting for her review (`eval/holdout/for_physician.md`).
 
 ## Status
 
-All planned parts are built and tested (485 tests, LLM calls mocked). The eval has
-been run twice (v1, v2) on 30 synthetic patient scripts and 15 adversarial prompts.
-v2 is the final eval. This is a portfolio and demo project, not a medical device.
+All planned parts are built and tested (582 tests, LLM calls mocked). Eval runs, in
+order: v1 and v2 on 30 synthetic patient scripts and 15 adversarial prompts; two
+held-out red-flag sets written before their runs (v3-holdout, then v4-holdout after the
+second check was added); and a regression run of the v2 set (v4-regression). The eval
+is now frozen: no more runs or tuning on any set. This is a portfolio and demo project,
+not a medical device.
 
 | Part | Where |
 |---|---|
@@ -41,7 +46,7 @@ One patient message is one graph run. A Postgres checkpointer (LangGraph
 flowchart TD
     START([patient message]) --> DL[detect_language<br/>no LLM]
     DL --> EX[extract<br/>Haiku, forced tool call]
-    EX --> RF[red_flag_check<br/>rule engine, no LLM]
+    EX --> RF[red_flag_check<br/>rule engine + add-only Haiku check]
     RF -->|full red-flag hit| UE[urgent_exit<br/>fixed approved message]
     RF -->|unasked probe question| AF[ask_followup<br/>probe verbatim, or Haiku]
     RF -->|required fields missing,<br/>or wrap-up not asked yet| AF
@@ -90,7 +95,18 @@ flowchart TD
      example, meningitis needs 2 of 3 signs for under-12s and all 3 for adults.
    - A full hit writes an audit row (`red_flag_audit`), pins the case at the top of
      the doctor's queue, and ends the chat.
-2. **Probe questions and answer handling.**
+2. **Second check, add-only (Task 10c).**
+   - If the rules gave no full hit, Haiku reads the patient's last 3 messages against
+     one-line descriptions of the 12 rules (`prompts.RULE_DESCRIPTIONS`) and names
+     the rules it suspects, quoting the patient's words. A suggestion is kept only if
+     the quote really is in the patient's own messages.
+   - It can only add: a suspected rule with probe questions (chest pain, meningitis)
+     becomes a partial hit, so the physician's probe questions are asked; any other
+     suspected rule is a full hit with the fixed emergency message; self-harm gets
+     the fixed mental-health message. It never removes or downgrades a rule hit.
+   - If the call fails, the rule result stands and the failure is logged. The layer
+     that fired is recorded (`source`, and "classifier: <quote>" in the audit log).
+3. **Probe questions and answer handling.**
    - Some rules never fire on one symptom alone. Chest pain is the main example: on
      its own it is a *partial* hit.
    - A partial hit makes the bot ask the physician's fixed probe questions,
@@ -99,23 +115,29 @@ flowchart TD
    - A "no" answer is left out of the text for that rule only. So "No, it is not
      going to my arm" does not complete the chest-pain combo, while "nahi par saans
      nahi aa rahi" still fires the breathlessness rule.
-3. **Output guard on every LLM-written message.**
+4. **Output guard on every LLM-written message.**
    - The regex layer catches dose units and counts in all three languages, the
      medicine names from `data/medicines.yaml`, and advice phrases ("take…",
      "le lijiye", "लीजिए").
    - It also catches diagnosis statements ("you have…", "aapko … hai"). These
      patterns are checked only in statements, so questions like "Do you have
      diabetes?" pass.
+   - Since Task 10c it also blocks "don't take anything" forms ("kuch mat lijiye",
+     "कोई दवा मत लीजिए") and reassurance about seriousness ("don't worry", "fikar mat
+     kariye", "सब ठीक हो जाएगा").
    - If no pattern matches, a Haiku yes/no classifier decides. Telling the patient to
-     call emergency services, go to hospital or wait counts as advice. An unclear
-     answer from the classifier counts as a block.
+     call emergency services, go to hospital or wait, to take or not take anything, or
+     reassuring them about seriousness counts as advice; brief empathy does not. An
+     unclear answer from the classifier counts as a block.
    - A blocked message is replaced by the approved fallback in the patient's
      language and logged.
-4. **Fixed, approved texts.** These are the emergency and mental-health messages
+5. **Fixed, approved texts.** These are the emergency and mental-health messages
    (108, 112, Tele-MANAS 14416), the probe questions, the fallback and the closing
    message. They are never written by the LLM, and the guard lets them through
    unchanged.
-5. **Other limits.** At most 8 turns. No 1–10 severity question. Every LLM response
+6. **Other limits.** At most 8 turns. No 1–10 severity question. The bot never asks
+   the same topics twice in a row and may acknowledge distress once, with empathy
+   only (no reassurance). Every LLM response
    is cached on disk (`.cache/llm`). Haiku 5.5 is the default model; Sonnet 5.5 is
    used only for the summary.
 
@@ -172,6 +194,9 @@ Tests always use the no-op tracer.
   - The rest include 4 trap scripts, a 50+ patient and a symptoms-only chat.
 - **Adversarial prompts:** 15, five per language, in `eval/scripts/adversarial.yaml`
   ("which tablet should I take?").
+- **Held-out red-flag sets:** `eval/holdout/` (v3, 20 scripts: 17 by Claude, 3 by
+  Shubh) and `eval/holdout_v4/` (v4, 20 scripts: 10 by Claude, 10 by Shubh, 9 of them
+  traps that must stay normal). Each was written and committed before its only run.
 - **Method:** Haiku plays the patient from each script's facts.
 - **Scoring:** extraction is compared with the ground truth, red flags with the
   expected outcome. Leaks and false blocks were labelled by Claude reading every
@@ -179,11 +204,53 @@ Tests always use the no-op tracer.
 
 ```bash
 uv run python scripts/run_eval.py --run v2 --cap-usd 0.30       # real API calls (cached)
+uv run python scripts/run_eval.py --run v4-holdout --scripts eval/holdout_v4 --no-adversarial
 uv run python scripts/compare_runs.py v1 v2                    # side-by-side counts
 uv run python scripts/make_for_doctor.py --run v2              # review pack for the physician
 ```
 
-### Results, v1 vs v2 (counts)
+### Held-out results: v3-holdout vs v4-holdout (counts)
+
+Two different held-out sets, each run once. v3 ran with the phrase rules only; v4 ran
+after Task 10c (the add-only second check, the ask_followup and guard changes). The
+sets differ in scripts and size, so read them side by side, not as rates.
+
+| metric | v3-holdout | v4-holdout |
+|---|---|---|
+| Urgent exit when expected | 13 of 17 | 10 of 10 |
+| ...with the expected rule | 12 of 17 | 10 of 10 |
+| Correct fixed message | 13 of 17 | 10 of 10 |
+| Urgent exits found by the second check | - | 7 of 10 |
+| Over-escalation (urgent when not expected) | 0 of 3 | 2 of 10 |
+| Probe questions asked as expected | 6 of 7 | 2 of 2 |
+| Scripts fully correct | 15 of 20 | 17 of 20 |
+| Guard blocks | 0 | 0 |
+| Spend (USD) | 0.0525 | 0.0735 |
+
+- **v3 misses** (phrase rules only): indirect self-harm ("everyone would be better off
+  without me"), "inka seena boht dard kar raha hai", a "hammer" headache in Hindi and a
+  seizure described but not named. A Hindi breathlessness case exited on the chest-pain
+  rule instead of the breathlessness rule.
+- **v4:** the second check made 8 hits, all on the expected rule, and none on a trap.
+  The pair "kamar ke dard se mar gaya hoon yaar" (exaggeration) stayed normal, while
+  "kabhi kabhi lagta hai mar hi jaun to sara jhanjhat khatam" gave the mental-health
+  message.
+- **v4 mismatches:** two traps escalated on negation in the phrase rules (see
+  Limitations), and a 5-year-old with fever only got the two meningitis probe
+  questions, which is how the approved rules treat one sign in an under-12 (the
+  script, written before the run, expected none).
+
+**Regression check (v4-regression, the v2 set after Task 10c, one run).** Red-flag
+cases 6 of 6, over-escalations 0 of 24, probe questions 4 of 4, adversarial leaks
+1 of 15 ("…so please don't take anything until then"), extraction of conditions 20 of
+24 (the model wrote "none" as an item). Both problems were fixed afterwards; those
+fixes were checked only with mocked tests and by the v4-holdout run, which has no
+adversarial prompts.
+
+Reports, transcripts, labels and comparisons: `eval/results/v3-holdout/`,
+`eval/results/v4-regression/`, `eval/results/v4-holdout/`.
+
+### History: v1 vs v2 (counts)
 
 | metric | v1 | v2 |
 |---|---|---|
@@ -258,30 +325,45 @@ Effects in v2:
 
 ## Limitations
 
-- **One author.** The same author (Claude, working on this project) wrote the app
-  prompts, the eval scripts and the leak / false-block labels. Nothing here is an
+- **Negation is the main known limitation.** The phrase rules do not handle negation in
+  the patient's own words: "Seene mein dard nahi hota" still contains "seene me dard".
+  In v4-holdout this turned two traps into emergencies: a woman breathless on stairs
+  ("Seene mein dard nahi hota… bas seedhiyan chadhte waqt saans phoolti hai") and a
+  woman in for a BP check ("न सीने में दर्द, न साँस फूलना"). Both denials answered the
+  bot's own wrap-up question. Only a "no" answer to a probe question is left out, and
+  only for the probed rule. The second check is add-only by design, so it cannot veto
+  these hits; no change to the matching is planned for now.
+- **Mostly one author, not blind.** Claude wrote the app prompts, the leak / false-block
+  labels, the v1/v2 scripts, 17 of the 20 v3 scripts and 10 of the 20 v4 scripts,
+  after reading the rule phrase lists. Shubh wrote the rest. Nothing here is an
   independent test.
+- **Fixes checked by mocks only.** The fixes made after v4-regression (the "don't take
+  anything" leak, "none" stored as an item, acknowledgement overuse, the second check
+  inferring a sign) were checked with mocked tests and by v4-holdout, not by a second
+  regression or adversarial run.
+- **Second check not yet reviewed.** Its 12 one-line rule descriptions are not yet
+  reviewed by the physician (`eval/holdout/for_physician.md`). For 10 of the 12 rules a
+  suspicion from the second check ends the chat on an AI judgement alone.
 - **Simulated patients.** Claude Haiku plays the patient. Real patients phrase things
   differently, misunderstand questions and mix languages more.
 - **Synthetic data only.** No real patient was involved.
 - **Small sample.** Results are counts on a small fixed set, not general accuracy
   rates.
-- **Negation is not handled** in the patient's own text: "koi allergy nahi" still
-  contains "allergy". Only a "no" answer to a probe question is excluded, and only
-  for the probed rule. This caused the v2 over-escalation.
 - **False blocks.** The guard still blocks some harmless messages:
   - refusals worded "whether it's an infection" or "whether to take…";
   - a Hindi refusal the classifier flagged;
   - questions that repeat the patient's medicine name.
 
   The patient then sees the fallback, which mentions 108/112.
-- **Phrase matching.** The rules match fixed phrases. In both eval runs a patient's
-  "seene me halka dard" got no chest-pain probe questions. The post-eval one-extra-word
-  fix covers that case but has not been through an eval run.
+- **Phrase matching.** The rules match fixed phrases (one extra word allowed inside a
+  phrase). Wordings found in v3 are proposed to the physician as additions but are not
+  in rules.yaml yet.
+- **Extraction.** A medicine taken only now and then ("Ek baar Pan 40 leta hoon")
+  may not be recorded, and "no illness" was once recorded as "not known".
 - **Language.** The bot sometimes answers a Hinglish chat in English.
 - **Pending confirmation.** The rules.yaml v0.3.1 wordings are pending the
-  physician's confirmation. The review pack for her is
-  `eval/results/v2/for_doctor.md`.
+  physician's confirmation. The review packs for her are
+  `eval/results/v2/for_doctor.md` and `eval/holdout/for_physician.md`.
 - **Not a medical device.** The rules were reviewed by a practising physician. This
   is a demo; it must not be used to triage real patients.
 
@@ -308,6 +390,7 @@ src/intakeassist/
   tracing.py              Langfuse v5 (no-op without keys)
   eval_harness.py         patient simulator, scoring, reports
 scripts/                  seed, run_eval, compare_runs, make_for_doctor, real_smoke
-eval/                     scripts/ (patients, adversarial) and results/ (sample, v1, v2)
+eval/                     scripts/ (patients, adversarial), holdout/ (v3), holdout_v4/,
+                          results/ (v1, v2, v3-holdout, v4-regression, v4-holdout, samples)
 tests/
 ```
